@@ -575,13 +575,8 @@ main.wrap {
   width: 12em;
   margin: 1.5em auto;
 }
-.empty p,
-.guide p {
+.empty p {
   margin: 1.5em auto;
-}
-.guide code {
-  background: #edf3ff;
-  padding: 1em;
 }
 .login {
   display: grid;
@@ -994,8 +989,7 @@ summary {
   .heading {
     margin-bottom: 2em;
   }
-  .heading h1,
-  .guide h1 {
+  .heading h1 {
     font-size: 2.05em;
   }
   .heading p {
