@@ -67,3 +67,36 @@ func TestRejectExternalUpload(t *testing.T) {
 		}
 	}
 }
+
+func TestHTTPSUploadAfterPrepare(t *testing.T) {
+	var received atomic.Int32
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/prepare" {
+			io.WriteString(w, "{}")
+			return
+		}
+		if r.URL.Path != "/upload" || r.ProtoMajor != 2 || r.Header.Get("Authorization") != "Bearer test" {
+			t.Errorf("unexpected request %s %s", r.URL.Path, r.Proto)
+		}
+		received.Add(1)
+		io.WriteString(w, `{"next":3}`)
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	defer server.Close()
+	previous := http.DefaultTransport
+	http.DefaultTransport = server.Client().Transport
+	defer func() { http.DefaultTransport = previous }()
+	t.Setenv("BEAR_RELEASE_URL", server.URL)
+	t.Setenv("BEAR_RELEASE_TOKEN", "test")
+	call("/prepare", nil)
+	dir := t.TempDir()
+	item := pub.Item{Notes: pub.Notes{Version: "2.2.1"}, Platform: "android", Size: 3}
+	item.Name = item.Filename()
+	if err := os.WriteFile(filepath.Join(dir, item.Name), []byte("abc"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := uploadBatch(pub.Job{ID: "job", SmallChunks: true, Files: []pub.Upload{{ID: "file", Item: item}}}, dir); err != nil || received.Load() != 1 {
+		t.Fatal(err, received.Load())
+	}
+}
