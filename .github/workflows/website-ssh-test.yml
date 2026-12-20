@@ -1,0 +1,69 @@
+name: Website SSH Test
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    if: github.repository == 'bearlist-app/website' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - name: Check SSH port
+        shell: bash
+        env:
+          HOST: ${{ secrets.CVM_HOST }}
+          PORT: ${{ secrets.CVM_PORT }}
+        run: |
+          set -euo pipefail
+          : "${HOST:?Missing CVM_HOST}" "${PORT:?Missing CVM_PORT}"
+          reachable() { nc -4 -z -w 4 "$HOST" "$PORT" 2>/dev/null; }
+          if reachable; then exit 0; fi
+
+          # Give the operator time to allow only this runner's temporary IP.
+          ip=$(curl -4fsS --max-time 10 https://api.ipify.org || true)
+          if [[ $ip =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
+            echo "Temporary runner source: $ip/32"
+          fi
+          for attempt in {1..20}; do
+            sleep 10
+            if reachable; then exit 0; fi
+          done
+          echo "::error::SSH port unreachable from this runner"
+          exit 1
+
+      - name: Verify Website SSH
+        shell: bash
+        env:
+          HOST: ${{ secrets.CVM_HOST }}
+          PORT: ${{ secrets.CVM_PORT }}
+          LOGIN: ${{ secrets.CVM_USER }}
+          KEY: ${{ secrets.CVM_WEBSITE_SSH_KEY }}
+          KNOWN: ${{ secrets.CVM_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          d=$(mktemp -d)
+          trap 'rm -f "$d/key" "$d/hosts" "$d/error"; rmdir "$d"' EXIT
+          printf '%s\n' "${KEY:?Missing CVM_WEBSITE_SSH_KEY}" | tr -d '\r' > "$d/key"
+          printf '%s\n' "${KNOWN:?Missing CVM_KNOWN_HOSTS}" | tr -d '\r' > "$d/hosts"
+          unset KEY KNOWN
+
+          # Only the server's forced command should produce this response.
+          if ! reply=$(ssh -4 -nT -i "$d/key" -p "$PORT" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=12 \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/hosts" \
+            -o HostKeyAlgorithms=ssh-ed25519 "${LOGIN:?Missing CVM_USER}@$HOST" true 2>"$d/error"); then
+            if grep -qi 'host key verification failed' "$d/error"; then
+              echo "::error::Check CVM_KNOWN_HOSTS against the CVM console"
+            elif grep -Eqi 'load key|permission denied' "$d/error"; then
+              echo "::error::Check the website SSH key, user and authorized_keys"
+            else
+              echo "::error::SSH connection or remote command failed"
+            fi
+            exit 1
+          fi
+          [[ "$reply" == website-ssh-ok ]] || { echo "::error::Unexpected SSH response"; exit 1; }
+          echo website-ssh-ok
