@@ -1,8 +1,8 @@
 package main
 
 import (
-	"bearlist/website/internal/release"
 	"bearlist/website/internal/pub"
+	"bearlist/website/internal/release"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -59,6 +59,8 @@ func (a *App) release(w http.ResponseWriter, r *http.Request) (any, error) {
 	}
 	var task Task
 	switch r.PathValue("action") {
+	case "upload":
+		return a.receiveChunk(r, t)
 	case "prepare":
 		var list []pub.Item
 		if decode(r, &list) != nil || len(list) == 0 || len(list) > 7 {
@@ -85,20 +87,12 @@ func (a *App) release(w http.ResponseWriter, r *http.Request) (any, error) {
 			}
 			return task.Job, nil
 		}
-		task = Task{Owner: t.ID, Storage: s, Created: time.Now().Unix(), Job: pub.Job{ID: id, State: "uploading"}}
+		a.clearStaged(task.Files)
+		task = Task{Owner: t.ID, Storage: s, Created: time.Now().Unix(), Job: pub.Job{ID: id, State: "uploading", UploadMode: pub.UploadMode}}
 		for _, i := range list {
 			task.Files = append(task.Files, pub.Upload{ID: random(), Item: i})
 		}
 		a.set("准备上传 "+t.Name, "task:"+id, task)
-		for n, f := range task.Files {
-			if f.Item.Platform != "ios" {
-				u, e := s.sign("PUT", s.Prefix+"stage/"+f.ID)
-				if e != nil {
-					return nil, e
-				}
-				task.Files[n].URL = u
-			}
-		}
 		return task.Job, nil
 	case "status", "commit":
 		var q struct {
@@ -156,25 +150,18 @@ func verifyAPK(path string, i pub.Item) error {
 	}
 	return nil
 }
-func storeFile(s Storage, f pub.Upload) (string, error) {
+func (a *App) storeFile(s Storage, f pub.Upload) (string, error) {
 	i := f.Item
 	if i.Platform == "ios" {
 		return "", nil
 	}
-	stage := s.Prefix + "stage/" + f.ID
-	r, e := s.get(stage)
+	tmp, e := os.Open(a.stageFile(f.ID))
 	if e != nil {
-		return "", e
+		return "", errors.New("安装包尚未上传到官网")
 	}
-	defer r.Close()
-	tmp, e := os.CreateTemp("", "bear-upload-*")
-	if e != nil {
-		return "", errors.New("临时目录不可写")
-	}
-	defer os.Remove(tmp.Name())
 	defer tmp.Close()
-	n, e := io.Copy(tmp, io.LimitReader(r, i.Size+1))
-	if e != nil || n != i.Size {
+	st, e := tmp.Stat()
+	if e != nil || st.Size() != i.Size {
 		return "", errors.New("上传不完整")
 	}
 	h, e := release.Hash(tmp.Name())
@@ -193,7 +180,6 @@ func storeFile(s Storage, f pub.Upload) (string, error) {
 	if e = s.put(key, tmp); e != nil {
 		return "", e
 	}
-	s.del(stage)
 	if !s.matches(key, i.Hash, i.Size) {
 		s.del(key)
 		return "", errors.New("正式文件回读校验失败")
@@ -202,6 +188,7 @@ func storeFile(s Storage, f pub.Upload) (string, error) {
 }
 func (a *App) finish(t *Task, draft bool, actor string) error {
 	// Failed batches never become visible. Delete only objects created by this attempt.
+	defer a.clearStaged(t.Files)
 	var created []string
 	committed := false
 	defer func() {
@@ -212,7 +199,7 @@ func (a *App) finish(t *Task, draft bool, actor string) error {
 		}
 	}()
 	for _, f := range t.Files {
-		key, e := storeFile(t.Storage, f)
+		key, e := a.storeFile(t.Storage, f)
 		if e != nil {
 			return e
 		}

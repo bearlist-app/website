@@ -88,12 +88,15 @@ func TestPublishBoundaries(t *testing.T) {
 	token.Scope = "*"
 	a.set("", "tokens", []Token{token})
 	batch := call("prepare", []pub.Item{i, apk}, 200)
-	req, _ := http.NewRequest("PUT", batch.Files[1].URL, strings.NewReader("xyz"))
-	res, e := http.DefaultClient.Do(req)
-	if e != nil {
-		t.Fatal(e)
+	if batch.Files[1].URL != "" || batch.UploadMode != pub.UploadMode {
+		t.Fatal("external upload")
 	}
-	res.Body.Close()
+	part := pub.Chunk{ID: batch.ID, File: batch.Files[1].ID, Data: []byte("xyz")}
+	part.Offset = 3
+	call("upload", part, 400)
+	part.Offset = 0
+	call("upload", part, 200)
+	call("upload", part, 200)
 	call("commit", map[string]string{"ID": batch.ID}, 400)
 	if len(a.catalog()) != 0 || call("status", map[string]string{"ID": batch.ID}, 200).State != "failed" {
 		t.Fatal("partial publication")

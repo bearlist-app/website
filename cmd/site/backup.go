@@ -87,6 +87,7 @@ func (a *App) scheduler() {
 	for {
 		time.Sleep(30 * time.Second)
 		a.tick()
+		a.expireUploads()
 	}
 }
 func (a *App) tick() {
