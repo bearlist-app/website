@@ -49,6 +49,8 @@ fs.mkdirSync(out, { recursive: true });
     await pc.getByText("其他平台").click();
     await pc.waitForLoadState("networkidle");
     await shot(pc, "download");
+    assert.equal(await pc.locator('a[href="/deploy"]').count(), 0);
+    assert.doesNotMatch(await pc.innerText("body"), /自建|部署指南|Docker/);
     await pc.getByText("SHA-256").first().click();
     assert((await pc.locator("code").textContent()).length === 64);
     const dl = pc.waitForEvent("download");

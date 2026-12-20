@@ -4,6 +4,7 @@ import (
 	"bearlist/website/internal/pub"
 	"encoding/json"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,6 +13,37 @@ import (
 	"testing"
 	"time"
 )
+
+// The server embeds the entire dist directory, including any stale chunks.
+func TestPublishedBundles(t *testing.T) {
+	files, err := fs.Glob(assets, "dist/assets/*.js")
+	if err != nil || len(files) == 0 {
+		t.Fatal("missing compiled site assets", err)
+	}
+	for _, name := range files {
+		b, err := assets.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(b), "/deploy") || strings.Contains(string(b), "自建同步服务") {
+			t.Errorf("%s still contains the retired guide", name)
+		}
+	}
+}
+
+func TestWebsitePages(t *testing.T) {
+	handler := (&App{}).routes()
+	for path, want := range map[string]int{
+		"/": 200, "/download": 200, "/history": 200, "/admin": 200,
+		"/deploy": 404, "/deploy/": 404,
+	} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		if w.Code != want {
+			t.Errorf("GET %s returned %d, want %d", path, w.Code, want)
+		}
+	}
+}
 
 func TestPublishBoundaries(t *testing.T) {
 	a, url := fixture(t)

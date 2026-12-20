@@ -276,7 +276,7 @@ func (a *App) routes() http.Handler {
 	m.HandleFunc("GET /updates/{name}", a.update)
 	sub, e := fs.Sub(assets, "dist")
 	must(e)
-	for _, p := range []string{"/download", "/history", "/admin", "/deploy"} {
+	for _, p := range []string{"/download", "/history", "/admin"} {
 		m.HandleFunc("GET "+p, func(w http.ResponseWriter, r *http.Request) {
 			b, _ := fs.ReadFile(sub, "index.html")
 			w.Header().Set("Content-Type", "text/html;charset=utf-8")

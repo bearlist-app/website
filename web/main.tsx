@@ -20,7 +20,6 @@ import {
   Search,
   ChevronDown,
   ChevronUp,
-  Layers,
   Monitor,
   Info,
   Apple,
@@ -171,7 +170,7 @@ const demos = [
   ],
   [
     "共享清单，分工更清楚",
-    "登录配套服务，同步任务、指派负责人并通过评论沟通。",
+    "登录后即可同步任务、指派负责人并通过评论沟通。",
     "共享清单  ·  团队计划",
     "整理会议纪要",
     "小林",
@@ -440,7 +439,7 @@ function Downloads({ rows }: { rows: Row[] }) {
       {block(first, true)}
       {!mobile && <h2>其他平台</h2>}
       {systems.filter((x) => x !== first).map((x) => block(x, false))}
-      {mobile ? (
+      {mobile && (
         <>
           <a className="line" href="/#features">
             了解功能 <ArrowRight />
@@ -449,17 +448,6 @@ function Downloads({ rows }: { rows: Row[] }) {
             版本历史 <ArrowRight />
           </a>
         </>
-      ) : (
-        <div className="line">
-          <strong>
-            <Layers />
-            自建服务
-          </strong>
-          <small>Docker Compose　·　amd64 / arm64</small>
-          <a href="/deploy">
-            部署指南 <ArrowRight />
-          </a>
-        </div>
       )}
     </main>
   );
@@ -678,21 +666,6 @@ function Website() {
         <Downloads rows={rows} />
       ) : route == "/history" ? (
         <History rows={rows} />
-      ) : route == "/deploy" && !mobile ? (
-        <main className="wrap guide">
-          <h1>自建同步服务</h1>
-          <p>
-            准备支持 Docker Compose V2 的 Linux 主机，获取小熊清单 Cloud
-            部署包并解压。
-          </p>
-          <p>在部署包目录执行</p>
-          <code>docker compose up -d --build --wait</code>
-          <p>
-            打开本机 8788 端口的 /admin/ 管理服务。远程使用前请设置
-            HTTPS、修改管理员密码并配置数据备份。
-          </p>
-          <a href="/download">返回下载中心</a>
-        </main>
       ) : (
         <Home rows={rows} />
       )}
