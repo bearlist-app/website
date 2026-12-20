@@ -1,0 +1,113 @@
+#!/bin/bash
+# Root-owned entrypoint. SSH supplies only a full commit ID over stdin.
+set -euo pipefail
+umask 077
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export GIT_TERMINAL_PROMPT=0 COMPOSE_PROGRESS=plain
+base=/software/bearlist
+cd "$base/website"
+exec 9>.deploy.lock
+flock -n 9 || { echo "Website deployment already running"; exit 1; }
+repo=https://github.com/bearlist-app/website.git
+backups=$base/backups/website
+log=$base/logs/website/deploy.log
+exec 2>>"$log"
+echo "=== $(date -u +%FT%TZ) website deployment ===" >&2
+valid() { [[ $1 =~ ^[a-f0-9]{40}$ ]]; }
+fail() { echo "Website: $1" >&2; exit 1; }
+compose() {
+  local tag=$1
+  shift
+  WEBSITE_TAG="$tag" docker compose -p bearlist-website -f compose.yaml "$@"
+}
+free_space() {
+  local available
+  available=$(df -Pk "$1" | awk 'END{print $4}')
+  (( available >= $2 )) || fail "insufficient disk space"
+}
+docker network inspect npm_default >/dev/null || fail "npm_default missing"
+[[ -d data && -f .env && -f compose.yaml ]] || fail "run the CVM installer"
+current='' previous=''
+if [[ -f release.env ]]; then
+  current=$(sed -n 's/^WEBSITE_TAG=//p' release.env)
+  previous=$(sed -n 's/^PREVIOUS_TAG=//p' release.env)
+  valid "$current" && { [[ -z $previous ]] || valid "$previous"; } || fail "invalid release.env"
+  docker image inspect "bearlist-website:$current" >/dev/null || fail "current image missing"
+elif docker container inspect bearlist-website >/dev/null 2>&1; then
+  fail "unmanaged bearlist-website container exists"
+fi
+
+if [[ ${1:-} == --rollback ]]; then
+  valid "$previous" || fail "no previous release"
+  target=$previous
+  docker image inspect "bearlist-website:$target" >/dev/null || fail "previous image missing"
+else
+  IFS= read -r -t 15 -n 41 target || fail "missing revision"
+  valid "$target" || fail "invalid revision"
+  free_space "$(docker info --format '{{.DockerRootDir}}')" 3145728
+  echo 'Updating website source from main'
+  if [[ ! -d src/.git ]]; then
+    git clone --quiet --single-branch --branch main "$repo" src
+  else
+    [[ $(git -C src remote get-url origin) == "$repo" && $(git -C src branch --show-current) == main ]] || fail "unexpected checkout"
+    git -C src pull --ff-only --quiet origin main
+  fi
+  [[ $(git -C src rev-parse HEAD) == "$target" ]] || fail "main changed; run a new deployment"
+  [[ -z $(git -C src status --porcelain --ignored) ]] || fail "local changes in src"
+  cmp -s src/ops/cvm/compose.yaml compose.yaml || fail "reinstall reviewed CVM configuration"
+  if [[ $target != "$current" ]]; then
+    echo 'Building on CVM with docker compose build website'
+    if ! compose "$target" build website >>"$log" 2>&1; then
+      fail "build failed; check /software/bearlist/logs/website/deploy.log"
+    fi
+  fi
+fi
+compose "$target" config -q
+docker image inspect "bearlist-website:$target" >/dev/null
+free_space "$backups" "$(( $(du -sk data | cut -f1) + 524288 ))"
+
+# Stop the single SQLite writer only after a successful build. Roll back
+# the image on failure; never overwrite live data with a snapshot.
+started=0
+recover() {
+  local rc=$?
+  trap - EXIT HUP INT TERM
+  if (( started )); then
+    if [[ -n $current ]]; then
+      echo 'Deployment failed. Restoring previous website image.'
+      compose "$current" up -d --no-build --wait --wait-timeout 90 website >>"$log" 2>&1 ||
+        echo 'Rollback failed. Check CVM log immediately.' >&2
+    else
+      compose "$target" rm -sf website >>"$log" 2>&1 || true
+    fi
+  fi
+  exit "$rc"
+}
+trap recover EXIT
+trap 'exit 1' HUP INT TERM
+started=1
+if [[ -n $current ]]; then
+  compose "$current" stop website >>"$log" 2>&1
+fi
+if [[ -f data/website.db ]]; then
+  snapshot="$backups/website-$(date -u +%Y%m%dT%H%M%SZ).tar.gz"
+  tar -czf "$snapshot.part" -C data .
+  mv "$snapshot.part" "$snapshot"
+fi
+echo 'Starting website and checking database health'
+compose "$target" up -d --no-build --wait --wait-timeout 90 website >>"$log" 2>&1
+docker exec bearlist-website /site health
+[[ -n $(docker inspect -f '{{with index .NetworkSettings.Networks "npm_default"}}{{.IPAddress}}{{end}}' bearlist-website) ]]
+if [[ $current != "$target" ]]; then
+  printf 'WEBSITE_TAG=%s\nPREVIOUS_TAG=%s\n' "$target" "$current" > release.env.new
+  mv release.env.new release.env
+fi
+started=0
+echo "website-deployed $target"
+# Retain two releases and the three newest successful offline backups.
+if [[ -n $previous && $previous != "$current" && $previous != "$target" ]]; then
+  docker image rm "bearlist-website:$previous" >>"$log" 2>&1 || true
+fi
+shopt -s nullglob
+copies=("$backups"/website-????????T??????Z.tar.gz)
+for ((i=0; i<${#copies[@]}-3; i++)); do rm -f -- "${copies[i]}"; done

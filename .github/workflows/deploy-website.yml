@@ -1,0 +1,77 @@
+name: Deploy Website
+on:
+  workflow_dispatch:
+    inputs:
+      verify_only:
+        description: 仅在 GitHub 验证构建、升级与回滚，不连接 CVM
+        type: boolean
+        default: false
+
+permissions: {}
+concurrency:
+  group: website-cvm-production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'bearlist-app/website' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash tools/ci-toolchain.sh
+      - name: Test website
+        run: |
+          source tools/mirrors.sh
+          npm ci
+          npm run build
+          go test ./...
+          go vet ./...
+      - name: Rehearse production Compose deployment on ephemeral runner
+        run: bash tools/check-cvm.sh
+      - name: Show receiver diagnostics on failure
+        if: failure()
+        run: sudo tail -n 80 /software/bearlist/logs/website/deploy.log || true
+
+  deploy:
+    if: ${{ !inputs.verify_only && github.repository == 'bearlist-app/website' && github.ref == 'refs/heads/main' }}
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      # No checkout, third-party actions or build scripts in the SSH job.
+      - name: Request CVM build for the tested main commit
+        shell: bash
+        env:
+          HOST: ${{ secrets.CVM_HOST }}
+          PORT: ${{ secrets.CVM_PORT }}
+          LOGIN: ${{ secrets.CVM_USER }}
+          KEY: ${{ secrets.CVM_WEBSITE_SSH_KEY }}
+          KNOWN: ${{ secrets.CVM_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          d=$(mktemp -d)
+          trap 'rm -f "$d/key" "$d/hosts" "$d/result" "$d/errors"; rmdir "$d"' EXIT
+          printf '%s\n' "${KEY:?Missing CVM_WEBSITE_SSH_KEY}" | tr -d '\r' > "$d/key"
+          printf '%s\n' "${KNOWN:?Missing CVM_KNOWN_HOSTS}" | tr -d '\r' > "$d/hosts"
+          unset KEY KNOWN
+          echo "Requesting website build $GITHUB_SHA"
+          if ! ssh -4 -T -i "$d/key" -p "${PORT:?Missing CVM_PORT}" \
+              -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 \
+              -o ServerAliveInterval=20 -o ServerAliveCountMax=6 \
+              -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/hosts" \
+              -o HostKeyAlgorithms=ssh-ed25519 "${LOGIN:?Missing CVM_USER}@${HOST:?Missing CVM_HOST}" \
+              website-deploy-v1 <<< "$GITHUB_SHA" > "$d/result" 2>"$d/errors"; then
+            echo "::error::Deployment failed. Check Website SSH Test and the CVM website deployment log."
+            exit 1
+          fi
+          if ! grep -Fxq "website-deployed $GITHUB_SHA" "$d/result"; then
+            echo "::error::Missing deployment confirmation. Install the CVM receiver and check the key."
+            exit 1
+          fi
+          echo "Website healthy on npm_default at $GITHUB_SHA"

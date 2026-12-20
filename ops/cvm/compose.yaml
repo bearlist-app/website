@@ -1,0 +1,58 @@
+name: bearlist-website
+services:
+  website:
+    image: "bearlist-website:${WEBSITE_TAG:-local}"
+    build:
+      context: ./src
+      dockerfile: ops/cvm/Dockerfile
+      network: default
+      args:
+        NODE_IMAGE: "${NODE_IMAGE:-node:24.9.0-alpine}"
+        GO_IMAGE: "${GO_IMAGE:-golang:1.27.5-alpine}"
+    pull_policy: never
+    container_name: bearlist-website
+    user: "65532:65532"
+    entrypoint: ["/site"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=320m,mode=1777
+    volumes:
+      - type: bind
+        source: ./data
+        target: /data
+        bind:
+          create_host_path: false
+    environment:
+      SITE_URL: "${SITE_URL:?Set the HTTPS website URL}"
+      SITE_ADMIN_PASSWORD: "${SITE_ADMIN_PASSWORD:?Missing admin password}"
+      SITE_BACKUP_KEY: "${SITE_BACKUP_KEY:?Missing backup key}"
+      SITE_APK_SHA256: "${SITE_APK_SHA256:-}"
+      COS_SECRET_ID: "${COS_SECRET_ID:-}"
+      COS_SECRET_KEY: "${COS_SECRET_KEY:-}"
+      COS_SESSION_TOKEN: "${COS_SESSION_TOKEN:-}"
+      SITE_LISTEN: ":8080"
+      SITE_DATA: /data
+    expose: ["8080"]
+    networks:
+      proxy:
+        aliases: [bearlist-website]
+    healthcheck:
+      test: ["CMD", "/site", "health"]
+      interval: 5s
+      timeout: 4s
+      start_period: 5s
+      retries: 6
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+
+networks:
+  proxy:
+    external: true
+    name: npm_default
