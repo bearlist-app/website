@@ -1,0 +1,16 @@
+windows-amd64: &desktop
+  version: 2.2.0
+  title: 账号切换与签名更新
+  changes: [新增扫码确认登录, 新增桌面端签名更新, 优化账号切换与会员记录]
+  features: [任务清单与子任务, 日期与重复提醒, 日历与看板, 四象限与时间线, 习惯与纪念日, 笔记与附件, 桌面小组件, 多端同步与共享协作, 账号管理与会员, AI 助手与语音, 主题与统计]
+  compatibility: 升级前请备份本地数据，同步与协作需配置配套服务。
+linux-amd64: *desktop
+linux-arm64: *desktop
+darwin-arm64: *desktop
+darwin-amd64: *desktop
+android:
+  version: 2.2.0
+  title: 随身记录待办
+  changes: [支持任务录入和习惯打卡, 支持账号登录与同步]
+  features: [今天与收集箱, 日历, 习惯打卡, 提醒, 任务详情, 账号与同步]
+  compatibility: Android 8.0 及以上

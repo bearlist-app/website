@@ -1,0 +1,5 @@
+*
+!bin/
+!bin/site-amd64
+!bin/site-arm64
+!Dockerfile

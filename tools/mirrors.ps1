@@ -1,0 +1,8 @@
+$env:GOPROXY = 'https://goproxy.cn'
+$env:GOSUMDB = 'sum.golang.org https://goproxy.cn/sumdb/sum.golang.org'
+$env:GOTOOLCHAIN = 'local'
+$env:GONOPROXY = 'none'
+$env:NPM_CONFIG_REGISTRY = 'https://registry.npmmirror.com'
+$env:NPM_CONFIG_AUDIT = 'false'
+$env:PLAYWRIGHT_DOWNLOAD_HOST = 'https://cdn.npmmirror.com/binaries/playwright'
+$env:NODEJS_ORG_MIRROR = 'https://npmmirror.com/mirrors/node'

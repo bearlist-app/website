@@ -1,0 +1,32 @@
+name: bearlist-website
+services:
+  website:
+    image: bearlist-website:1.0.0
+    build: .
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=320m,mode=1777
+    ports:
+      - "${SITE_BIND:-127.0.0.1}:${SITE_PORT:-8789}:8080"
+    volumes:
+      - website-data:/data
+    environment:
+      SITE_URL: "${SITE_URL:-http://127.0.0.1:8789}"
+      SITE_ADMIN_PASSWORD: "${SITE_ADMIN_PASSWORD:?请先配置管理密码}"
+      SITE_BACKUP_KEY: "${SITE_BACKUP_KEY:?请先配置备份密钥}"
+      SITE_APK_SHA256: "${SITE_APK_SHA256:-}"
+      COS_SECRET_ID: "${COS_SECRET_ID:-}"
+      COS_SECRET_KEY: "${COS_SECRET_KEY:-}"
+      COS_SESSION_TOKEN: "${COS_SESSION_TOKEN:-}"
+    healthcheck:
+      test: ["CMD", "/site", "health"]
+      interval: 10s
+      timeout: 4s
+      start_period: 5s
+      retries: 5
+volumes:
+  website-data:

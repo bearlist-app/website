@@ -1,0 +1,5 @@
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: "${SITE_SUBNET:-10.214.109.0/28}"

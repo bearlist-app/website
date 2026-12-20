@@ -1,0 +1,14 @@
+/cmd/site/dist/
+/node_modules/
+.env
+/data/
+/build/
+*.key
+*.p12
+*.pem
+*.db*
+*.exe
+*.tar
+*.zip
+.env.*
+!.env.example
