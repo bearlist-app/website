@@ -34,6 +34,7 @@ type Upload struct {
 }
 
 const ChunkSize = 512 << 10
+const SmallChunk = 32 << 10
 const UploadMode = "website-v1"
 
 type Chunk struct {
@@ -44,6 +45,7 @@ type Chunk struct {
 
 type Job struct {
 	UploadMode       string
+	SmallChunks      bool
 	ID, State, Error string
 	Files            []Upload
 	Links            []string
@@ -63,6 +65,16 @@ func (i Item) Filename() string {
 func (i Item) Validate() error {
 	if !Target.MatchString(i.Platform) || (release.Manifest{Version: i.Version, Platform: "windows-amd64"}).Filename() == "" || i.Build <= 0 || i.Title == "" || len(i.Changes) == 0 || len(i.Features) == 0 {
 		return fmt.Errorf("平台、版本、构建号、标题、更新内容和完整功能清单必填")
+	}
+	if strings.TrimSpace(i.Title) == "" {
+		return fmt.Errorf("请填写版本标题")
+	}
+	for _, lines := range [][]string{i.Changes, i.Features} {
+		for _, line := range lines {
+			if strings.TrimSpace(line) == "" {
+				return fmt.Errorf("更新内容和完整功能清单不能有空白条目")
+			}
+		}
 	}
 	if i.Platform == "ios" {
 		u, e := url.Parse(i.Store)

@@ -41,7 +41,7 @@ func TestTransport(t *testing.T) {
 	item.Name = item.Filename()
 	dir := t.TempDir()
 	check(os.WriteFile(filepath.Join(dir, item.Name), []byte("pkg"), 0600))
-	if err := uploadBatch("job", []pub.Upload{{Item: item, ID: "file"}}, dir); err != nil {
+	if err := uploadBatch(pub.Job{ID: "job", Files: []pub.Upload{{Item: item, ID: "file"}}}, dir); err != nil {
 		t.Fatal(err)
 	}
 }

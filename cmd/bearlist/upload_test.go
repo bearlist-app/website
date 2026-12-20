@@ -35,7 +35,7 @@ func TestUploadRetry(t *testing.T) {
 		f := pub.Upload{Item: pub.Item{Platform: "windows-amd64", Name: "client", Size: 3}, ID: "file"}
 		t.Setenv("BEAR_RELEASE_URL", srv.URL)
 		t.Setenv("BEAR_RELEASE_TOKEN", "qa")
-		err := uploadFile("task", f, dir, client, func(time.Duration) {})
+		err := uploadFile("task", f, dir, client, func(time.Duration) {}, pub.SmallChunk)
 		if code == 403 {
 			if err == nil || strings.Contains(err.Error(), "private") || calls.Load() != 1 {
 				t.Fatal("unsafe error or retry")
@@ -62,7 +62,7 @@ func TestRejectExternalUpload(t *testing.T) {
 	}
 	for _, addr := range []string{target.URL, ""} {
 		f := pub.Upload{ID: "file", URL: addr, Item: pub.Item{Platform: "windows-amd64", Name: "client", Size: 3}}
-		if err := uploadFile("task", f, dir, client, func(time.Duration) {}); err == nil || calls.Load() != 0 {
+		if err := uploadFile("task", f, dir, client, func(time.Duration) {}, pub.SmallChunk); err == nil || calls.Load() != 0 {
 			t.Fatal("external upload was not blocked")
 		}
 	}

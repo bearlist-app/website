@@ -177,6 +177,10 @@ func (a *App) authorized(r *http.Request) bool {
 	}
 	return ok
 }
+
+// Separate the administrator's drafts from CLI token hashes.
+const adminUploadOwner = "website-admin"
+
 func (a *App) admin(w http.ResponseWriter, r *http.Request) (any, error) {
 	act := r.PathValue("action")
 	if origin := r.Header.Get("Origin"); origin != "" && origin != a.base {
@@ -208,6 +212,8 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) (any, error) {
 		return nil, bad
 	}
 	switch act {
+	case "release-prepare", "release-upload", "release-commit":
+		return a.releaseAction(r, strings.TrimPrefix(act, "release-"), Token{ID: adminUploadOwner, Name: "官网后台", Scope: "*", Publish: false})
 	case "test", "enable":
 		return true, a.configureStorage(r, act == "enable")
 	case "token":

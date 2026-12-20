@@ -143,7 +143,7 @@ func main() {
 			require(matched, "官网返回文件不匹配")
 		}
 		require(j.UploadMode == pub.UploadMode, "请先升级官网以支持官网接收安装包")
-		check(uploadBatch(j.ID, j.Files, dir))
+		check(uploadBatch(j, dir))
 		j = call("/commit", map[string]any{"ID": j.ID, "Draft": *draft})
 	}
 	fmt.Println(j.State, strings.Join(j.Links, "\n"))

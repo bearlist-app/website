@@ -60,6 +60,7 @@ const pages = ["功能介绍", "下载中心", "版本历史"];
 const paths = ["/", "/download", "/history"];
 const selected = new URLSearchParams(location.search).get("id");
 export type Row = {
+  Build: number;
   ID: string;
   Platform: string;
   Version: string;
@@ -492,47 +493,28 @@ function Entry({
                 <ChevronUp />
               </button>
             </div>
-            {group
-              .filter(
-                (v, i) =>
-                  !group
-                    .slice(0, i)
-                    .some(
-                      (x) =>
-                        JSON.stringify(full ? x.Features : x.Changes) ===
-                          JSON.stringify(full ? v.Features : v.Changes) &&
-                        x.Compatibility === v.Compatibility,
-                    ),
-              )
-              .map((v) => (
-                <div className="notes" key={v.ID}>
-                  {group.length > 1 &&
-                    group.some(
-                      (x) =>
-                        JSON.stringify(full ? x.Features : x.Changes) !==
-                        JSON.stringify(full ? v.Features : v.Changes),
-                    ) && (
-                      <b>
-                        {names[platform(v)]} {arch(v)}
-                      </b>
+            {group.map((v) => (
+              <div className="notes" key={v.ID}>
+                <b>
+                  {names[platform(v)]} {arch(v)} · {v.Title}
+                </b>
+                {(full ? v.Features : v.Changes).map((x, i) => (
+                  <div key={i}>
+                    {!full && /^(新增|优化|修复|移除)/.test(x) ? (
+                      <>
+                        <span className={x.startsWith("优化") ? "green" : ""}>
+                          {x.slice(0, 2)}
+                        </span>
+                        {x.slice(2)}
+                      </>
+                    ) : (
+                      <>·　{x}</>
                     )}
-                  {(full ? v.Features : v.Changes).map((x, i) => (
-                    <div key={i}>
-                      {!full && /^(新增|优化|修复|移除)/.test(x) ? (
-                        <>
-                          <span className={x.startsWith("优化") ? "green" : ""}>
-                            {x.slice(0, 2)}
-                          </span>
-                          {x.slice(2)}
-                        </>
-                      ) : (
-                        <>·　{x}</>
-                      )}
-                    </div>
-                  ))}
-                  <small>{v.Compatibility}</small>
-                </div>
-              ))}
+                  </div>
+                ))}
+                <small>{v.Compatibility}</small>
+              </div>
+            ))}
             {group.map((x) => (
               <div key={x.ID} className="file">
                 <Icon os={platform(x)} />

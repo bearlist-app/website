@@ -12,6 +12,7 @@ import {
   RefreshCw,
   CheckCircle,
 } from "lucide-react";
+import ReleaseUpload, { platformLabel } from "./ReleaseUpload";
 import type { Row } from "./main";
 const sections = ["版本管理", "对象存储", "数据备份", "发布令牌", "操作日志"];
 const platforms = [
@@ -61,7 +62,12 @@ type State = {
     Expires: number;
     Publish: boolean;
   }[];
-  Jobs: { ID: string; State: string; Error: string; Files: { Item: Row }[] }[];
+  Jobs: {
+    ID: string;
+    State: string;
+    Error: string;
+    Files: { Item: Row }[];
+  }[];
   Backups: Snapshot[];
   Logs: { Event: string; At: number }[];
   History: Row[];
@@ -84,6 +90,8 @@ const states: Record<string, string> = {
 };
 export default function Admin() {
   const [s, set] = useState<State | null>(null),
+    [uploading, showUpload] = useState(false),
+    [transferring, transfer] = useState(false),
     [busy, wait] = useState(false),
     [note, say] = useState(""),
     [page, go] = useState(0),
@@ -121,6 +129,7 @@ export default function Admin() {
     });
     if (r.status === 401) {
       clearCredentials();
+      showUpload(false);
       set(null);
       key("");
       return null;
@@ -151,6 +160,7 @@ export default function Admin() {
           clearCredentials();
         if (act === "edit") select(null);
         if (act === "restore" || act === "logout") {
+          showUpload(false);
           set(null);
           key("");
           view(null);
@@ -195,7 +205,7 @@ export default function Admin() {
               required
             />
           </label>
-          <button className="btn" disabled={busy}>
+          <button className="btn" disabled={busy || transferring}>
             登录
           </button>
           <p role="alert">{note}</p>
@@ -218,9 +228,10 @@ export default function Admin() {
           return (
             <button
               key={t}
-              disabled={busy}
+              disabled={busy || transferring}
               className={page === i ? "selected" : ""}
               onClick={() => {
+                showUpload(false);
                 go(i);
                 clearCredentials();
                 store(s.Storage);
@@ -235,7 +246,7 @@ export default function Admin() {
             </button>
           );
         })}
-        <button disabled={busy} onClick={() => run("logout")}>
+        <button disabled={busy || transferring} onClick={() => run("logout")}>
           <LogOut />
           退出登录
         </button>
@@ -264,7 +275,11 @@ export default function Admin() {
               立即备份
             </button>
           ) : (
-            <button aria-label="刷新" onClick={() => run()}>
+            <button
+              disabled={busy || transferring}
+              aria-label="刷新"
+              onClick={() => run()}
+            >
               <RefreshCw />
             </button>
           )}
@@ -275,10 +290,44 @@ export default function Admin() {
             {note}
           </p>
         )}
-        <fieldset disabled={busy}>
+        <fieldset disabled={busy || transferring}>
           {page === 0 && (
             <>
-              <p>管理各平台版本、功能清单和发布任务。</p>
+              {!uploading && (
+                <div className="split">
+                  <p>管理各平台版本、功能清单和发布任务。</p>
+                  <button
+                    className="btn"
+                    disabled={!s.Enabled}
+                    onClick={() => {
+                      select(null);
+                      say("");
+                      showUpload(true);
+                    }}
+                  >
+                    <CloudUpload />
+                    上传新版本
+                  </button>
+                </div>
+              )}
+              {!s.Enabled && (
+                <p className="notice">请先在「对象存储」中配置并启用存储。</p>
+              )}
+              {uploading && (
+                <ReleaseUpload
+                  request={request}
+                  onBusy={transfer}
+                  onSaved={() => {
+                    showUpload(false);
+                    run(
+                      "state",
+                      {},
+                      "草稿已保存，请在发布任务中核对版本和功能后确认发布。",
+                    );
+                  }}
+                  onCancel={() => showUpload(false)}
+                />
+              )}
               {edit && (
                 <form
                   className="editor"
@@ -354,15 +403,14 @@ export default function Admin() {
               )}
               {!history.length && (
                 <p className="notice">
-                  暂无已发布版本。请配置对象存储并创建发布令牌，使用 CLI
-                  提交构建结果。
+                  暂无已发布版本。可在此上传新版本，或通过官网 CLI 提交草稿。
                 </p>
               )}
               {history.map((r) => (
                 <div className="line" key={r.ID}>
                   <div>
                     <b>
-                      v{r.Version} · {r.Platform}
+                      v{r.Version} · {platformLabel(r.Platform)}
                     </b>
                     <small>
                       {r.Title}　
@@ -372,7 +420,14 @@ export default function Admin() {
                   <a target="_blank" href={"/history?id=" + r.ID}>
                     查看
                   </a>
-                  <button onClick={() => select(r)}>编辑说明</button>
+                  <button
+                    onClick={() => {
+                      showUpload(false);
+                      select(r);
+                    }}
+                  >
+                    编辑说明
+                  </button>
                   {!r.Reason && (
                     <button
                       onClick={() => {
@@ -396,20 +451,32 @@ export default function Admin() {
               {(s.Jobs || []).map((j) => (
                 <details key={j.ID}>
                   <summary>
-                    {states[j.State]}　
-                    {j.Files.map(
-                      (f) => f.Item.Platform + " " + f.Item.Version,
-                    ).join("、")}
+                    {states[j.State]}　v{j.Files[0].Item.Version}　
+                    {j.Files.map((f) => platformLabel(f.Item.Platform)).join(
+                      "、",
+                    )}
                   </summary>
                   <small>
                     {j.ID} {j.Error}
                   </small>
                   {j.Files.map(({ Item: r }) => (
                     <p key={r.Platform}>
-                      {r.Title}　{r.Changes.join("、")}
+                      <b>
+                        {platformLabel(r.Platform)} · v{r.Version} · 构建{" "}
+                        {r.Build}
+                      </b>
+                      　{r.Title}
+                      <br />
+                      本次更新 · {r.Changes.join("、")}
                       <br />
                       功能 · {r.Features.join("、")}
                       <br />
+                      {r.Compatibility && (
+                        <>
+                          兼容性 · {r.Compatibility}
+                          <br />
+                        </>
+                      )}
                       {r.Name} {r.Hash}
                     </p>
                   ))}
@@ -417,11 +484,17 @@ export default function Admin() {
                     <button
                       className="btn"
                       onClick={() =>
-                        confirm("确认发布该批全部文件？") &&
-                        run("publish", { ID: j.ID }, "发布成功")
+                        confirm(
+                          "确认一次发布 v" +
+                            j.Files[0].Item.Version +
+                            " 的全部平台？\n" +
+                            j.Files.map((f) =>
+                              platformLabel(f.Item.Platform),
+                            ).join("、"),
+                        ) && run("publish", { ID: j.ID }, "整批发布成功")
                       }
                     >
-                      确认发布
+                      确认发布全部平台（{j.Files.length}）
                     </button>
                   )}
                 </details>

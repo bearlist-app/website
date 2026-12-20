@@ -53,12 +53,17 @@ func (a *App) release(w http.ResponseWriter, r *http.Request) (any, error) {
 	if _, ok = a.auth(r); !ok {
 		return nil, bad
 	}
+	return a.releaseAction(r, r.PathValue("action"), t)
+}
+
+// Both callers authenticate before dispatch and hold the write lock.
+func (a *App) releaseAction(r *http.Request, action string, t Token) (any, error) {
 	s := a.storage()
 	if s.Bucket == "" {
 		return nil, storageErr
 	}
 	var task Task
-	switch r.PathValue("action") {
+	switch action {
 	case "upload":
 		return a.receiveChunk(r, t)
 	case "prepare":
@@ -68,11 +73,21 @@ func (a *App) release(w http.ResponseWriter, r *http.Request) (any, error) {
 		}
 		seen := map[string]bool{}
 		for _, i := range list {
+			if i.Version != list[0].Version {
+				return nil, errors.New("同一批次的所有平台必须使用相同版本号")
+			}
 			if e := i.Validate(); e != nil {
 				return nil, e
 			}
 			if t.Scope != "*" && t.Scope != i.Platform || seen[i.Platform] {
 				return nil, errors.New("平台重复或未授权")
+			}
+			if t.ID == adminUploadOwner {
+				for _, old := range a.catalog() {
+					if old.Platform == i.Platform && old.Version == i.Version {
+						return nil, errors.New("该平台版本已发布，请递增版本号")
+					}
+				}
 			}
 			seen[i.Platform] = true
 		}
@@ -88,8 +103,11 @@ func (a *App) release(w http.ResponseWriter, r *http.Request) (any, error) {
 			return task.Job, nil
 		}
 		a.clearStaged(task.Files)
-		task = Task{Owner: t.ID, Storage: s, Created: time.Now().Unix(), Job: pub.Job{ID: id, State: "uploading", UploadMode: pub.UploadMode}}
+		task = Task{Owner: t.ID, Storage: s, Created: time.Now().Unix(), Job: pub.Job{ID: id, State: "uploading", UploadMode: pub.UploadMode, SmallChunks: true}}
 		for _, i := range list {
+			if i.Version != list[0].Version {
+				return nil, errors.New("同一批次的所有平台必须使用相同版本号")
+			}
 			task.Files = append(task.Files, pub.Upload{ID: random(), Item: i})
 		}
 		a.set("准备上传 "+t.Name, "task:"+id, task)
@@ -102,7 +120,7 @@ func (a *App) release(w http.ResponseWriter, r *http.Request) (any, error) {
 		if decode(r, &q) != nil || !a.get("task:"+q.ID, &task) || task.Owner != t.ID {
 			return nil, bad
 		}
-		if r.PathValue("action") == "status" || task.State != "uploading" {
+		if action == "status" || task.State != "uploading" {
 			return task.Job, nil
 		}
 		if !q.Draft && !t.Publish {
@@ -264,6 +282,9 @@ func (a *App) moderate(act string, r *http.Request) (any, error) {
 			return nil, bad
 		}
 		for _, f := range t.Files {
+			if f.Item.Version != t.Files[0].Item.Version {
+				return nil, errors.New("不同版本不能一起发布")
+			}
 			if f.Item.Platform != "ios" {
 				key := t.Storage.Prefix + f.Item.Platform + "/" + f.ID + "/" + f.Item.Name
 				if !a.access(t.Storage).matches(key, f.Item.Hash, f.Item.Size) {
