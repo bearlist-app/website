@@ -125,11 +125,7 @@ func TestFlow(t *testing.T) {
 			t.Fatal("draft")
 		}
 		j := a.state().Jobs[0]
-		post("publish", map[string]string{"ID": j.ID, "Platform": "windows-amd64"}, 200)
-		if len(a.catalog()) != 1 || a.state().Jobs[0].State != "draft" {
-			t.Fatal("platform isolation")
-		}
-		post("publish", map[string]string{"ID": j.ID, "Platform": "android"}, 200)
+		post("publish", map[string]string{"ID": j.ID}, 200)
 		if run() != nil || len(a.catalog()) != 2 {
 			t.Fatal("idempotency")
 		}

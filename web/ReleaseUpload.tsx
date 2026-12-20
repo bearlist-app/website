@@ -237,7 +237,7 @@ export default function ReleaseUpload({
         <CloudUpload /> 上传新版本
       </h2>
       <p>
-        同一版本可一次选择多个平台。上传后仅保存草稿，确认发布后才开放下载。
+        同一批次使用一个版本号。各平台可分别填写更新内容，审核后一次发布全部平台。
       </p>
       <label className="package-input">
         安装包与签名清单

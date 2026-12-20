@@ -34,6 +34,7 @@ type Upload struct {
 }
 
 const ChunkSize = 512 << 10
+const SmallChunk = 32 << 10
 const UploadMode = "website-v1"
 
 type Chunk struct {
@@ -44,6 +45,7 @@ type Chunk struct {
 
 type Job struct {
 	UploadMode       string
+	SmallChunks      bool
 	ID, State, Error string
 	Files            []Upload
 	Links            []string

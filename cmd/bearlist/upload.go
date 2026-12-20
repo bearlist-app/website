@@ -16,7 +16,12 @@ import (
 )
 
 // Send only to the configured website. Refuse any external file upload URL.
-func uploadBatch(task string, files []pub.Upload, dir string) error {
+func uploadBatch(job pub.Job, dir string) error {
+	files := job.Files
+	size := pub.ChunkSize
+	if job.SmallChunks {
+		size = pub.SmallChunk
+	}
 	var wg sync.WaitGroup
 	errs := make([]error, len(files))
 	for _, f := range files {
@@ -38,14 +43,21 @@ func uploadBatch(task string, files []pub.Upload, dir string) error {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			errs[i] = uploadFile(task, f, dir, client, time.Sleep)
+			// Separate connections prevent a stalled stream from blocking other platforms.
+			c := client
+			transport := http.DefaultTransport.(*http.Transport).Clone()
+			transport.Protocols = new(http.Protocols)
+			transport.Protocols.SetHTTP1(true)
+			defer transport.CloseIdleConnections()
+			c.Transport = transport
+			errs[i] = uploadFile(job.ID, f, dir, c, time.Sleep, size)
 		}()
 	}
 	wg.Wait()
 	return errors.Join(errs...)
 }
 
-func uploadFile(task string, f pub.Upload, dir string, c http.Client, sleep func(time.Duration)) error {
+func uploadFile(task string, f pub.Upload, dir string, c http.Client, sleep func(time.Duration), size int) error {
 	base := strings.TrimRight(os.Getenv("BEAR_RELEASE_URL"), "/")
 	token := os.Getenv("BEAR_RELEASE_TOKEN")
 	if !safe(base) || token == "" || f.URL != "" {
@@ -57,7 +69,7 @@ func uploadFile(task string, f pub.Upload, dir string, c http.Client, sleep func
 	}
 	defer file.Close()
 	c.Timeout = 75 * time.Second
-	buf := make([]byte, pub.ChunkSize)
+	buf := make([]byte, size)
 	fmt.Println(f.Item.Platform, "开始向官网上传", f.Item.Size)
 	for offset := int64(0); offset < f.Item.Size; {
 		n := min(int64(len(buf)), f.Item.Size-offset)
@@ -89,6 +101,9 @@ func uploadFile(task string, f pub.Upload, dir string, c http.Client, sleep func
 					return errors.New(reason)
 				}
 			}
+			if os.IsTimeout(e) {
+				reason = "官网请求超时"
+			}
 			if attempt >= 2 {
 				return fmt.Errorf("%s 分片 %d 上传失败，%s", f.Item.Platform, offset, reason)
 			}
@@ -96,6 +111,9 @@ func uploadFile(task string, f pub.Upload, dir string, c http.Client, sleep func
 			sleep(time.Duration(attempt+1) * time.Second)
 		}
 		offset += n
+		if offset == n || offset%(1<<20) == 0 {
+			fmt.Println(f.Item.Platform, "官网已确认字节", offset)
+		}
 	}
 	fmt.Println(f.Item.Platform, "官网已接收")
 	return nil

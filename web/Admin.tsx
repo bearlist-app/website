@@ -63,7 +63,6 @@ type State = {
     Publish: boolean;
   }[];
   Jobs: {
-    Released?: string[];
     ID: string;
     State: string;
     Error: string;
@@ -452,14 +451,10 @@ export default function Admin() {
               {(s.Jobs || []).map((j) => (
                 <details key={j.ID}>
                   <summary>
-                    {j.State === "draft" && j.Released?.length
-                      ? "部分已发布"
-                      : states[j.State]}
-                    　
-                    {j.Files.map(
-                      (f) =>
-                        platformLabel(f.Item.Platform) + " v" + f.Item.Version,
-                    ).join("、")}
+                    {states[j.State]}　v{j.Files[0].Item.Version}　
+                    {j.Files.map((f) => platformLabel(f.Item.Platform)).join(
+                      "、",
+                    )}
                   </summary>
                   <small>
                     {j.ID} {j.Error}
@@ -483,33 +478,25 @@ export default function Admin() {
                         </>
                       )}
                       {r.Name} {r.Hash}
-                      <br />
-                      {j.State === "draft" &&
-                        (j.Released?.includes(r.Platform) ? (
-                          <b>已发布</b>
-                        ) : (
-                          <button
-                            className="btn"
-                            onClick={() =>
-                              confirm(
-                                "仅发布 " +
-                                  platformLabel(r.Platform) +
-                                  " v" +
-                                  r.Version +
-                                  "？其他平台保持原状态。",
-                              ) &&
-                              run(
-                                "publish",
-                                { ID: j.ID, Platform: r.Platform },
-                                platformLabel(r.Platform) + " 已发布",
-                              )
-                            }
-                          >
-                            确认发布 {platformLabel(r.Platform)}
-                          </button>
-                        ))}
                     </p>
                   ))}
+                  {j.State === "draft" && (
+                    <button
+                      className="btn"
+                      onClick={() =>
+                        confirm(
+                          "确认一次发布 v" +
+                            j.Files[0].Item.Version +
+                            " 的全部平台？\n" +
+                            j.Files.map((f) =>
+                              platformLabel(f.Item.Platform),
+                            ).join("、"),
+                        ) && run("publish", { ID: j.ID }, "整批发布成功")
+                      }
+                    >
+                      确认发布全部平台（{j.Files.length}）
+                    </button>
+                  )}
                 </details>
               ))}
             </>

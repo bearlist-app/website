@@ -34,6 +34,8 @@ func TestAdminDraftOnly(t *testing.T) {
 	i.Name = i.Filename()
 	post("release-prepare", []pub.Item{i}, 400)
 	i.Changes = []string{"优化日历"}
+	ios := pub.Item{Platform: "ios", Build: 123, Notes: pub.Notes{Title: "新版", Version: "1.2.4", Features: []string{"任务"}, Changes: []string{"优化日历"}, Store: "https://apps.apple.com/app/id123456789"}}
+	post("release-prepare", []pub.Item{i, ios}, 400)
 	post("release-prepare", []pub.Item{i}, 200)
 	j := a.state().Jobs[0]
 	part := pub.Chunk{ID: j.ID, File: j.Files[0].ID, Data: []byte("abc")}
@@ -62,18 +64,25 @@ func TestAdminUploadBrowser(t *testing.T) {
 	if len(jobs) != 1 || len(jobs[0].Files) != 3 || jobs[0].State != "draft" || len(a.catalog()) > 0 {
 		t.Fatal("expected a private three-platform draft")
 	}
-	publish := func(platform string) error {
-		r, _ := http.NewRequest("POST", "/", strings.NewReader(enc(map[string]string{"ID": jobs[0].ID, "Platform": platform})))
+	publish := func() error {
+		r, _ := http.NewRequest("POST", "/", strings.NewReader(enc(map[string]string{"ID": jobs[0].ID})))
 		_, err := a.moderate("publish", r)
 		return err
 	}
-	if publish("") == nil || publish("android") == nil || publish("windows-amd64") != nil || publish("windows-amd64") == nil {
-		t.Fatal("platform validation")
+	original := jobs[0].Files[2].Item.Hash
+	jobs[0].Files[2].Item.Hash = "bad"
+	a.set("", "task:"+jobs[0].ID, jobs[0])
+	if publish() == nil || len(a.catalog()) != 0 || a.state().Jobs[0].State != "draft" {
+		t.Fatal("partial publication")
 	}
-	if len(a.catalog()) != 1 || a.catalog()[0].Platform != "windows-amd64" || a.state().Jobs[0].State != "draft" {
-		t.Fatal("unselected platforms visible")
+	jobs[0].Files[2].Item.Hash = original
+	a.set("", "task:"+jobs[0].ID, jobs[0])
+	if publish() != nil || len(a.catalog()) != 3 || a.state().Jobs[0].State != "published" {
+		t.Fatal("batch not published")
 	}
-	if publish("linux-amd64") != nil || publish("darwin-arm64") != nil || len(a.catalog()) != 3 || a.state().Jobs[0].State != "published" {
-		t.Fatal("remaining platforms")
+	for _, record := range a.catalog() {
+		if record.Version != jobs[0].Files[0].Item.Version || (record.Platform == "linux-amd64") != (record.Changes[0] == "优化 Linux 托盘") {
+			t.Fatal("wrong version or platform notes")
+		}
 	}
 }

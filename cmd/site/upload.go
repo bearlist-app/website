@@ -47,8 +47,10 @@ func (a *App) receiveChunk(r *http.Request, token Token) (any, error) {
 		if token.Scope != "*" && token.Scope != f.Item.Platform {
 			return nil, bad
 		}
-		if part.Offset < 0 || part.Offset >= f.Item.Size || part.Offset%pub.ChunkSize != 0 ||
-			int64(len(part.Data)) != min(int64(pub.ChunkSize), f.Item.Size-part.Offset) {
+		validSize := func(size int64) bool {
+			return part.Offset%size == 0 && int64(len(part.Data)) == min(size, f.Item.Size-part.Offset)
+		}
+		if part.Offset < 0 || part.Offset >= f.Item.Size || !(validSize(pub.ChunkSize) || job.SmallChunks && validSize(pub.SmallChunk)) {
 			return nil, bad
 		}
 		path := a.stageFile(f.ID)
