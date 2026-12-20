@@ -20,7 +20,9 @@ request() {
 if request invalid; then exit 1; fi
 request "$GITHUB_SHA"
 test -z "$(docker port bearlist-website)"
-docker run --rm --network npm_default node:24.9.0-alpine node -e \
+node_image=$(sudo docker compose -f "$base/website/compose.yaml" config --format json | jq -er '.services.website.build.args.NODE_IMAGE')
+[[ $node_image == swr.cn-north-4.myhuaweicloud.com/ddn-k8s/*@sha256:* ]]
+docker run --rm --network npm_default "$node_image" node -e \
   'fetch("http://bearlist-website:8080/healthz").then(r=>r.text()).then(t=>{if(t!=="ok")process.exit(1)})'
 sudo test -s "$base/website/data/website.db"
 request "$GITHUB_SHA"

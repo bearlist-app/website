@@ -28,7 +28,9 @@ bash website-installer/ops/cvm/install.sh https://www.example.com
 | logs/website/deploy.log | 构建、切换、错误记录，仅服务器管理员读取 |
 | backups/website | 本地停写快照，保留最近三份。快照含敏感数据，另配置 COS 异地备份 |
 
-重装时先在 website-installer 目录执行 `git pull --ff-only`，核对脚本后再次安装。修改域名应编辑 website/.env，不要重新生成备份密钥。若 CVM 不能直连 Docker Hub，可在 .env 中用 NODE_IMAGE、GO_IMAGE 指定可信镜像源的同版本 Alpine 镜像。构建上下文仅为 src，运行配置与数据库均在上下文外。
+重装时先在 website-installer 目录执行 `git pull --ff-only`，核对脚本后再次安装。修改域名应编辑 website/.env，不要重新生成备份密钥。构建上下文仅为 src，运行配置与数据库均在上下文外。
+
+官网默认使用渡渡鸟镜像站（华为云 SWR）的 Linux amd64 镜像，按清单摘要固定 Node 24.16.0、Go 1.27.5 和离线包证书阶段的 Alpine。演练探针复用 Compose 中的 Node 镜像。镜像不可用时不静默切换源，如需覆盖请在 website/.env 设置 NODE_IMAGE、GO_IMAGE。GitHub 测试机的独立工具链安装和 npm、Go 依赖源保持不变。
 
 ## 点击部署
 

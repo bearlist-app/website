@@ -1,7 +1,8 @@
 # Build on the CVM with the builder's default network. Only the running
 # website joins npm_default, via compose.yaml. No production secrets here.
-ARG NODE_IMAGE=node:24.9.0-alpine
-ARG GO_IMAGE=golang:1.27.5-alpine
+# DDN mirror, linux/amd64. Pin the actual manifests rather than mutable tags.
+ARG NODE_IMAGE=swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/node:24-alpine@sha256:2c05a7dca5128127ca4b7d3c86ccc3a22ad2f7e11b338f190db74acd784222f3
+ARG GO_IMAGE=swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/golang:1.27.5-alpine3.25@sha256:88856594b5002fa185a80ea87b1a608e527531e033022ad6458aaa7b342d457a
 FROM ${NODE_IMAGE} AS web
 WORKDIR /work
 ENV NODE_OPTIONS=--max-old-space-size=1024
