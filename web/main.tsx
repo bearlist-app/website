@@ -651,6 +651,11 @@ function Website() {
       ) : (
         <Home rows={rows} />
       )}
+      <footer className="release-policy wrap">
+        <a href="https://github.com/bearlist-app/app/blob/main/CODE_SIGNING.md">Code signing policy</a>
+        <a href="https://github.com/bearlist-app/app/blob/main/PRIVACY.md">客户端隐私说明</a>
+        <small>小熊清单计划申请 SignPath Foundation 免费代码签名。Windows 2.2.1 安装包尚未签名。</small>
+      </footer>
     </>
   );
 }

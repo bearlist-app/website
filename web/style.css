@@ -1301,3 +1301,15 @@ body:not(.mobile) .pencil {
 .release-upload button + button { margin-left:.75em; }
 .release-upload button { margin-top:.75em; }
 @media(max-width:760px){.release-upload .formgrid{grid-template-columns:1fr;gap:.5em;}}
+
+.release-policy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  padding-block: 20px 28px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .85em;
+}
+.release-policy small { flex-basis: 100%; }
