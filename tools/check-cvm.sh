@@ -19,6 +19,12 @@ request() {
 }
 if request invalid; then exit 1; fi
 request "$GITHUB_SHA"
+# A valid but unexpected revision must never reach the image build.
+unexpected=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+if request "$unexpected"; then exit 1; fi
+sudo grep -Fq 'main changed; build not started' "$base/logs/website/deploy.log"
+if sudo grep -Fq "building $unexpected" "$base/logs/website/deploy.log"; then exit 1; fi
+[[ $(sudo git -C "$base/website/src" rev-parse HEAD) == "$GITHUB_SHA" ]]
 test -z "$(docker port bearlist-website)"
 node_image=$(sudo docker compose -f "$base/website/compose.yaml" config --format json | jq -er '.services.website.build.args.NODE_IMAGE')
 [[ $node_image == swr.cn-north-4.myhuaweicloud.com/ddn-k8s/*@sha256:* ]]

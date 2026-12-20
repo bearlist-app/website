@@ -15,6 +15,17 @@ exec 2>>"$log"
 echo "=== $(date -u +%FT%TZ) website deployment ===" >&2
 valid() { [[ $1 =~ ^[a-f0-9]{40}$ ]]; }
 fail() { echo "Website: $1" >&2; exit 1; }
+sync_source() {
+  local attempt
+  for attempt in 1 2 3; do
+    echo "Website: source update $attempt/3 for $target" >&2
+    if git -c http.version=HTTP/1.1 -c http.lowSpeedLimit=512 -c http.lowSpeedTime=45 "$@"; then
+      return 0
+    fi
+    if (( attempt < 3 )); then sleep "$((attempt * 5))"; fi
+  done
+  fail "source update failed; build not started"
+}
 compose() {
   local tag=$1
   shift
@@ -47,16 +58,22 @@ else
   free_space "$(docker info --format '{{.DockerRootDir}}')" 3145728
   echo 'Updating website source from main'
   if [[ ! -d src/.git ]]; then
-    git clone --quiet --single-branch --branch main "$repo" src
+    sync_source clone --quiet --single-branch --branch main "$repo" src
   else
     [[ $(git -C src remote get-url origin) == "$repo" && $(git -C src branch --show-current) == main ]] || fail "unexpected checkout"
-    git -C src pull --ff-only --quiet origin main
+    changes=$(git -C src status --porcelain --ignored)
+    [[ -z $changes ]] || fail "local changes in src"
+    sync_source -C src fetch --quiet --no-tags origin refs/heads/main
+    [[ $(git -C src rev-parse FETCH_HEAD) == "$target" ]] || fail "main changed; build not started"
+    git -C src merge --ff-only --quiet "$target"
   fi
   [[ $(git -C src rev-parse HEAD) == "$target" ]] || fail "main changed; run a new deployment"
-  [[ -z $(git -C src status --porcelain --ignored) ]] || fail "local changes in src"
+  changes=$(git -C src status --porcelain --ignored)
+  [[ -z $changes ]] || fail "local changes in src"
+  echo "Website: verified source $target" >&2
   cmp -s src/ops/cvm/compose.yaml compose.yaml || fail "reinstall reviewed CVM configuration"
   if [[ $target != "$current" ]]; then
-    echo 'Building on CVM with docker compose build website'
+    echo "Website: building $target on CVM" >&2
     if ! compose "$target" build website >>"$log" 2>&1; then
       fail "build failed; check /software/bearlist/logs/website/deploy.log"
     fi
