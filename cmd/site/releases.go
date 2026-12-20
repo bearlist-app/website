@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,9 +27,10 @@ type Record struct {
 }
 type Task struct {
 	pub.Job
-	Owner   string
-	Storage Storage
-	Created int64
+	Owner    string
+	Released []string
+	Storage  Storage
+	Created  int64
 }
 
 func (a *App) catalog() (rs []Record) { a.get("catalog", &rs); return }
@@ -53,12 +55,17 @@ func (a *App) release(w http.ResponseWriter, r *http.Request) (any, error) {
 	if _, ok = a.auth(r); !ok {
 		return nil, bad
 	}
+	return a.releaseAction(r, r.PathValue("action"), t)
+}
+
+// Both callers authenticate before dispatch and hold the write lock.
+func (a *App) releaseAction(r *http.Request, action string, t Token) (any, error) {
 	s := a.storage()
 	if s.Bucket == "" {
 		return nil, storageErr
 	}
 	var task Task
-	switch r.PathValue("action") {
+	switch action {
 	case "upload":
 		return a.receiveChunk(r, t)
 	case "prepare":
@@ -73,6 +80,13 @@ func (a *App) release(w http.ResponseWriter, r *http.Request) (any, error) {
 			}
 			if t.Scope != "*" && t.Scope != i.Platform || seen[i.Platform] {
 				return nil, errors.New("平台重复或未授权")
+			}
+			if t.ID == adminUploadOwner {
+				for _, old := range a.catalog() {
+					if old.Platform == i.Platform && old.Version == i.Version {
+						return nil, errors.New("该平台版本已发布，请递增版本号")
+					}
+				}
 			}
 			seen[i.Platform] = true
 		}
@@ -102,7 +116,7 @@ func (a *App) release(w http.ResponseWriter, r *http.Request) (any, error) {
 		if decode(r, &q) != nil || !a.get("task:"+q.ID, &task) || task.Owner != t.ID {
 			return nil, bad
 		}
-		if r.PathValue("action") == "status" || task.State != "uploading" {
+		if action == "status" || task.State != "uploading" {
 			return task.Job, nil
 		}
 		if !q.Draft && !t.Publish {
@@ -213,14 +227,20 @@ func (a *App) finish(t *Task, draft bool, actor string) error {
 		committed = true
 		return nil
 	}
-	e := a.publish(t, actor)
+	e := a.publish(t, actor, "")
 	committed = e == nil
 	return e
 }
-func (a *App) publish(t *Task, actor string) error {
+func (a *App) publish(t *Task, actor, platform string) error {
 	rs := a.catalog()
+	var published []string
 	for _, f := range t.Files {
 		i := f.Item
+		if platform != "" && platform != i.Platform {
+			continue
+		}
+		published = append(published, i.Platform+" "+i.Version)
+		t.Released = append(t.Released, i.Platform)
 		id := f.ID
 		found := false
 		for _, old := range rs {
@@ -246,14 +266,19 @@ func (a *App) publish(t *Task, actor string) error {
 		}
 	}
 	sort.SliceStable(rs, func(i, j int) bool { return (release.Manifest{Version: rs[i].Version}).NewerThan(rs[j].Version) })
-	t.State = "published"
-	a.set("发布 "+actor+" "+t.Files[0].Item.Version, "catalog", rs, "task:"+t.ID, t)
+	if len(published) == 0 {
+		return bad
+	}
+	if len(t.Released) == len(t.Files) {
+		t.State = "published"
+	}
+	a.set("发布 "+actor+" "+strings.Join(published, "、"), "catalog", rs, "task:"+t.ID, t)
 	return nil
 }
 func (a *App) moderate(act string, r *http.Request) (any, error) {
 	var p struct {
-		ID, Reason string
-		Notes      pub.Notes
+		ID, Reason, Platform string
+		Notes                pub.Notes
 	}
 	if decode(r, &p) != nil {
 		return nil, bad
@@ -263,15 +288,22 @@ func (a *App) moderate(act string, r *http.Request) (any, error) {
 		if !a.get("task:"+p.ID, &t) || t.State != "draft" {
 			return nil, bad
 		}
+		if !pub.Target.MatchString(p.Platform) || slices.Contains(t.Released, p.Platform) {
+			return nil, errors.New("请选择草稿中尚未发布的平台")
+		}
 		for _, f := range t.Files {
+			if f.Item.Platform != p.Platform {
+				continue
+			}
 			if f.Item.Platform != "ios" {
 				key := t.Storage.Prefix + f.Item.Platform + "/" + f.ID + "/" + f.Item.Name
 				if !a.access(t.Storage).matches(key, f.Item.Hash, f.Item.Size) {
 					return nil, errors.New("草稿中的安装包缺失或已损坏")
 				}
 			}
+			return true, a.publish(&t, "管理员", p.Platform)
 		}
-		return true, a.publish(&t, "管理员")
+		return nil, bad
 	}
 	rs := a.catalog()
 	for j, rec := range rs {

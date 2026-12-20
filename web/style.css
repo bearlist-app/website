@@ -1287,3 +1287,17 @@ body:not(.mobile) .pencil {
     bottom: calc(100% - 2.75em);
   }
 }
+
+.admin .release-upload { padding: clamp(16px, 3vw, 32px); }
+.release-upload h2 { margin-top: 0; }
+.release-upload .formgrid { margin: 1em 0 0; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.release-upload .package-input { display: block; border: 1px dashed #92aee2; background: white; padding: .85em; border-radius: 10px; }
+.release-upload input[type=file] { border: 0; padding: 0; }
+.release-upload input::file-selector-button { background: #e8efff; color:#2457ba; border:0; border-radius:6px; padding:.55em .8em; margin-right:.65em; cursor:pointer; }
+.release-upload .package-name {display:flex; align-items:center; gap:.45em; font-size:.86em; margin-top:.5em; color:#28589e;}
+.release-upload .overrides { background:white; }
+.release-upload progress { width:100%; accent-color:#3066db; }
+.release-upload [role=alert] {color:#ad2525;}
+.release-upload button + button { margin-left:.75em; }
+.release-upload button { margin-top:.75em; }
+@media(max-width:760px){.release-upload .formgrid{grid-template-columns:1fr;gap:.5em;}}
