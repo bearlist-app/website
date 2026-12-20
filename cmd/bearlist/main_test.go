@@ -45,3 +45,11 @@ func TestTransport(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestResumeMatchesBatch(t *testing.T){
+ item:=pub.Item{Platform:"linux-amd64",Name:"pkg",Hash:"abc",Notes:pub.Notes{Version:"2.2.1",Changes:[]string{"优化"}}}
+ job:=pub.Job{Files:[]pub.Upload{{Item:item}}}
+ if !matchesBatch(job,[]pub.Item{item})||matchesBatch(job,nil){t.Fatal("batch size")}
+ item.Changes=[]string{"different"}
+ if matchesBatch(job,[]pub.Item{item}){t.Fatal("different notes")}
+}
