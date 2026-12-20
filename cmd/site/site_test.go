@@ -275,6 +275,9 @@ func TestDesktopDraft(t *testing.T) {
 	var id string
 	for range 2 {
 		cmd := exec.Command(os.Getenv("QA_CLI"), "release", "publish", "--manifest", filepath.Join(dir, "clients.json"), "--notes", filepath.Join(dir, "notes.yaml"), "--target", "windows-amd64,darwin-arm64,linux-amd64", "--draft")
+		if id != "" {
+			cmd.Args = append(cmd.Args, "--resume", id)
+		}
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("CLI: %v %s", err, out)
 		}

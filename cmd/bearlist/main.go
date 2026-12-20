@@ -14,6 +14,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+"reflect"
+"regexp"
 	"strings"
 	"time"
 )
@@ -42,12 +44,18 @@ func call(path string, in any) pub.Job {
 	require(safe(base) && token != "", "请设置 HTTPS 的 BEAR_RELEASE_URL 和 BEAR_RELEASE_TOKEN")
 	b, e := json.Marshal(in)
 	check(e)
+	var r *http.Response
+	for attempt:=0; ;attempt++ {
 	req, e := http.NewRequest("POST", base+path, bytes.NewReader(b))
 	check(e)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+token)
-	r, e := client.Do(req)
-	check(e)
+	r, e = client.Do(req)
+	if (path!="/status"&&path!="/commit") || attempt>=3 || (e==nil && r.StatusCode<500) {check(e);break}
+	if r!=nil {r.Body.Close()}
+	fmt.Fprintln(os.Stderr,"官网请求中断，重试",path,attempt+1)
+	time.Sleep(time.Duration(attempt+1)*time.Second)
+	}
 	defer r.Body.Close()
 	raw, e := io.ReadAll(io.LimitReader(r.Body, 2<<20))
 	check(e)
@@ -55,6 +63,11 @@ func call(path string, in any) pub.Job {
 	var job pub.Job
 	check(json.Unmarshal(raw, &job))
 	return job
+}
+func matchesBatch(j pub.Job,items []pub.Item)bool{
+ if len(items)==0||len(j.Files)!=len(items){return false}
+ for k,f:=range j.Files { if !reflect.DeepEqual(f.Item,items[k]) {return false} }
+ return true
 }
 func main() {
 	if len(os.Args) < 3 || os.Args[1] != "release" {
@@ -75,7 +88,9 @@ func main() {
 	target := fs.String("target", "", "平台，多个以逗号分隔")
 	dry := fs.Bool("dry-run", false, "只执行本地检查")
 	draft := fs.Bool("draft", false, "仅上传草稿")
+	resume:=fs.String("resume","","官网已接收全部文件的草稿任务号")
 	check(fs.Parse(os.Args[3:]))
+    if *resume!="" { require(*draft && regexp.MustCompile("^[a-f0-9]{64}$").MatchString(*resume),"仅可续交已上传的草稿任务") }
 	var m struct {
 		Version     string
 		BuildNumber int
@@ -130,20 +145,18 @@ func main() {
 	if *dry {
 		return
 	}
-	j := call("/prepare", items)
-	fmt.Println("任务", j.ID)
-	if j.State == "uploading" {
-		for _, f := range j.Files {
-			matched := false
-			for _, i := range items {
-				if f.Item.Name == i.Name && i.Hash == f.Item.Hash {
-					matched = true
-				}
-			}
-			require(matched, "官网返回文件不匹配")
-		}
-		require(j.UploadMode == pub.UploadMode, "请先升级官网以支持官网接收安装包")
-		check(uploadBatch(j, dir))
+	var j pub.Job
+    if *resume!="" {
+       j=call("/status",map[string]string{"ID":*resume})
+       require(j.ID==*resume && (j.State=="draft"||j.State=="uploading"),"任务不能续交")
+    }else{
+       j=call("/prepare",items)
+    }
+    fmt.Println("任务",j.ID)
+    require(matchesBatch(j,items),"官网任务与本地安装包或说明不一致")
+    if j.State=="uploading"{
+        require(j.UploadMode==pub.UploadMode,"请先升级官网以支持官网接收安装包")
+        if *resume==""{check(uploadBatch(j,dir))}else{fmt.Println("已核对原任务与全部平台，续交草稿")}
 		j = call("/commit", map[string]any{"ID": j.ID, "Draft": *draft})
 	}
 	fmt.Println(j.State, strings.Join(j.Links, "\n"))
