@@ -46,8 +46,8 @@ func uploadBatch(job pub.Job, dir string) error {
 			// Separate connections prevent a stalled stream from blocking other platforms.
 			c := client
 			transport := http.DefaultTransport.(*http.Transport).Clone()
-			transport.Protocols = new(http.Protocols)
-			transport.Protocols.SetHTTP1(true)
+			// Keep the cloned TLS ALPN list and supported HTTP versions in sync.
+			// Each platform already has its own connection pool.
 			defer transport.CloseIdleConnections()
 			c.Transport = transport
 			errs[i] = uploadFile(job.ID, f, dir, c, time.Sleep, size)
