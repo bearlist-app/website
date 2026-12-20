@@ -32,7 +32,18 @@ type Upload struct {
 	ID, URL string
 	Item    Item
 }
+
+const ChunkSize = 512 << 10
+const UploadMode = "website-v1"
+
+type Chunk struct {
+	ID, File string
+	Offset   int64
+	Data     []byte
+}
+
 type Job struct {
+	UploadMode       string
 	ID, State, Error string
 	Files            []Upload
 	Links            []string

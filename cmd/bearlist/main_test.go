@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -17,11 +18,12 @@ func TestTransport(t *testing.T) {
 		}
 	}
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == "PUT" {
+		if r.URL.Path == "/upload" {
 			b, _ := io.ReadAll(r.Body)
-			if string(b) != "pkg" || r.Header.Get("Authorization") != "" {
+			if !strings.Contains(string(b), "cGtn") || r.Header.Get("Authorization") != "Bearer qa" {
 				t.Error("bad upload")
 			}
+			io.WriteString(w, "{\"next\":3}")
 			return
 		}
 		if r.Header.Get("Authorization") != "Bearer qa" {
@@ -39,5 +41,7 @@ func TestTransport(t *testing.T) {
 	item.Name = item.Filename()
 	dir := t.TempDir()
 	check(os.WriteFile(filepath.Join(dir, item.Name), []byte("pkg"), 0600))
-	upload(pub.Upload{Item: item, URL: ts.URL}, dir)
+	if err := uploadBatch("job", []pub.Upload{{Item: item, ID: "file"}}, dir); err != nil {
+		t.Fatal(err)
+	}
 }

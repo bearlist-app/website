@@ -261,3 +261,37 @@ func TestVisual(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestDesktopDraft(t *testing.T) {
+	dir := os.Getenv("QA_PC_DIR")
+	if dir == "" {
+		t.Skip("QA_PC_DIR required")
+	}
+	a, url := fixture(t)
+	key := random()
+	a.set("", "storage", Storage{Bucket: "demo-12345678", Region: "ap-guangzhou", Prefix: "releases/", Mode: "env"}, "tokens", []Token{{ID: pub.Hash([]byte(key)), Name: "QA", Scope: "*", Expires: time.Now().Unix() + 3600}})
+	t.Setenv("BEAR_RELEASE_TOKEN", key)
+	t.Setenv("BEAR_RELEASE_URL", url+"/api/releases")
+	var id string
+	for range 2 {
+		cmd := exec.Command(os.Getenv("QA_CLI"), "release", "publish", "--manifest", filepath.Join(dir, "clients.json"), "--notes", filepath.Join(dir, "notes.yaml"), "--target", "windows-amd64,darwin-arm64,linux-amd64", "--draft")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("CLI: %v %s", err, out)
+		}
+		jobs := a.state().Jobs
+		if len(jobs) != 1 || jobs[0].State != "draft" || len(jobs[0].Files) != 3 || len(a.catalog()) != 0 {
+			t.Fatal("expected one private desktop draft")
+		}
+		if id != "" && id != jobs[0].ID {
+			t.Fatal("duplicate draft")
+		}
+		id = jobs[0].ID
+		if files, err := os.ReadDir(filepath.Join(a.dir, "uploads")); err != nil || len(files) != 0 {
+			t.Fatal("staged files not cleared", err)
+		}
+		status := exec.Command(os.Getenv("QA_CLI"), "release", "status", id)
+		if out, err := status.CombinedOutput(); err != nil || !strings.HasPrefix(string(out), id+" draft ") {
+			t.Fatalf("status: %v %s", err, out)
+		}
+	}
+}

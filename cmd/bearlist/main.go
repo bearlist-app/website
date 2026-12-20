@@ -1,8 +1,8 @@
 package main
 
 import (
-	"bearlist/website/internal/release"
 	"bearlist/website/internal/pub"
+	"bearlist/website/internal/release"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -55,22 +55,6 @@ func call(path string, in any) pub.Job {
 	var job pub.Job
 	check(json.Unmarshal(raw, &job))
 	return job
-}
-func upload(f pub.Upload, dir string) {
-	if f.URL == "" {
-		return
-	}
-	require(safe(f.URL) && f.Item.Name == f.Item.Filename() && pub.Target.MatchString(f.Item.Platform) && filepath.Base(f.Item.Name) == f.Item.Name, "上传地址或文件名不正确")
-	file, e := os.Open(filepath.Join(dir, f.Item.Name))
-	check(e)
-	defer file.Close()
-	req, e := http.NewRequest("PUT", f.URL, file)
-	require(e == nil, "无效上传链接")
-	req.ContentLength = f.Item.Size
-	r, e := client.Do(req)
-	require(e == nil, "上传失败，请重试")
-	defer r.Body.Close()
-	require(r.StatusCode/100 == 2, fmt.Sprintf("上传失败 HTTP %d", r.StatusCode))
 }
 func main() {
 	if len(os.Args) < 3 || os.Args[1] != "release" {
@@ -157,8 +141,9 @@ func main() {
 				}
 			}
 			require(matched, "官网返回文件不匹配")
-			upload(f, dir)
 		}
+		require(j.UploadMode == pub.UploadMode, "请先升级官网以支持官网接收安装包")
+		check(uploadBatch(j.ID, j.Files, dir))
 		j = call("/commit", map[string]any{"ID": j.ID, "Draft": *draft})
 	}
 	fmt.Println(j.State, strings.Join(j.Links, "\n"))

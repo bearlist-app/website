@@ -6,19 +6,21 @@
 
 在官网后台启用腾讯云 COS，进入「发布令牌」按平台设置名称、权限和期限。自动发布需勾选「允许直接发布」。令牌仅显示一次，存入 CI 的凭据管理中。把「对象存储」页面的 CLI 发布地址放入 BEAR_RELEASE_URL，令牌放入 BEAR_RELEASE_TOKEN。请勿将腾讯云长期凭据或更新签名私钥传给官网发布接口。
 
+请配套更新 CLI 和官网。构建机只向官网发送安装包，每片最多 512 KiB，遇到临时网络故障最多重试两次。CLI 会拒绝上传重定向和旧版官网返回的外部上传地址。官网校验安装包并保存到对象存储。自动化任务建议使用仅草稿令牌并传入 --draft，审核后再发布。
+
 ## 构建后发布
 
 项目根目录先运行 node installer/clients.mjs 生成构建结果。桌面包需提前配置与公钥匹配的 BEAR_UPDATE_KEY。BUILD_DIR 为本次构建最后输出的目录，不能指向整个 build。按实际情况修改版本说明示例，审核功能与兼容性，确保 version 和 clients.json 中的版本一致。多个目标在同一批提交时须位于同一构建目录。
 
 ```sh
 bearlist release publish --manifest "$BUILD_DIR/clients.json" --notes examples/2.2.0.yaml --target windows-amd64,android --dry-run
-bearlist release publish --manifest "$BUILD_DIR/clients.json" --notes examples/2.2.0.yaml --target windows-amd64,android
+bearlist release publish --manifest "$BUILD_DIR/clients.json" --notes examples/2.2.0.yaml --target windows-amd64,android --draft
 ```
 
 PowerShell 构建后也可直接使用下面的示例，将环境变量 BUILD_DIR 设为本次构建目录。在工具包根目录运行。
 
 ```powershell
-./windows-amd64/bearlist.exe release publish --manifest "$env:BUILD_DIR/clients.json" --notes examples/2.2.0.yaml --target windows-amd64,android
+./windows-amd64/bearlist.exe release publish --manifest "$env:BUILD_DIR/clients.json" --notes examples/2.2.0.yaml --target windows-amd64,android --draft
 if ($LASTEXITCODE -ne 0) { throw "官网发布失败" }
 ```
 
