@@ -1,5 +1,7 @@
 # 小熊清单官网
 
+**腾讯云 CVM 一键部署** 见 [GitHub Actions 与服务器初始化](ops/cvm/README.md)。在 Actions 中运行 Deploy Website，CVM 按校验通过的 main 提交执行 Docker Compose 本地构建，官网接入已有的 npm_default 网络。
+
 本仓库包含独立的 Go 模块、前端和桌面更新签名校验协议。官网的 SQLite 数据、管理员、COS 设置、令牌和更新路径与应用云服务独立。使用 [部署说明](deploy/部署说明.md) 与 [CLI 使用说明](CLI使用说明.md)。交付包中的程序已编译，部署时无需源码。
 
 ## 源码构建

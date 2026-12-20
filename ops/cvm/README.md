@@ -1,0 +1,53 @@
+# 官网在腾讯云 CVM 上构建与发布
+
+用于已安装 Docker Engine、Compose V2 以上和 Buildx 的 Ubuntu x86_64 主机。CVM 需能访问 GitHub、基础镜像仓库、npmmirror 和 goproxy.cn。主机只需要 Git 和 Docker 等运维工具，无需安装 Go、Node 或镜像仓库。首次部署前用 `docker system df` 与 `df -h /` 检查空间，脚本在 Docker 数据盘不足 3 GiB 时停止，该阈值不能保证构建空间足够。
+
+## 一次性安装
+
+1. 先在本仓库用 Website SSH Test 验证五项 Actions Secrets：`CVM_HOST`、`CVM_PORT`、`CVM_USER`（deploy）、`CVM_WEBSITE_SSH_KEY`、`CVM_KNOWN_HOSTS`。只允许可信人员写入 main 和修改工作流。建议保护 main，限制 Actions 权限。不要把服务器私钥、官网密码或 .env 放进仓库。
+2. 用 root 确认 `docker network inspect npm_default` 中有 NPM，且 /home/deploy/.ssh/authorized_keys 中仅有一条以 `restrict,command="/usr/bin/echo website-ssh-ok" ` 开头的官网测试公钥。安装器只替换这一条的固定命令，保留 Cloud 公钥。不要将 deploy 加入 docker 组。
+3. 获取已审核的官网提交。在 CVM 上用 root 运行以下命令，将域名替换成真实官网域名。首次要求 /software/bearlist/website 为空或不存在。已有站点先单独完成数据迁移，不要清空目录。
+
+```bash
+apt-get update && apt-get install -y git sudo openssl python3 ca-certificates
+cd /software/bearlist
+git clone --single-branch --branch main https://github.com/bearlist-app/website.git website-installer
+bash website-installer/ops/cvm/install.sh https://www.example.com
+```
+
+安装器在 /software/bearlist 下写入以下内容。
+
+| 路径 | 用途 |
+| --- | --- |
+| website/.env | root 专用，首次生成 SITE_URL、SITE_ADMIN_PASSWORD 和 SITE_BACKUP_KEY，重装时不覆盖。及时离线备份 |
+| website/compose.yaml | 本地构建和生产运行配置 |
+| website/src | 首次部署时克隆，后续仅快进更新。不要在这里改文件或放配置 |
+| website/data | 挂载至 /data，UID/GID 65532，保留 SQLite、后台设置及版本记录 |
+| website/release.env | 当前和上一版 Git 提交号 |
+| scripts/website-ssh、scripts/website-receive | root 管理的受限命令。另安装 /etc/sudoers.d/bearlist-website，仅允许无参数调用接收脚本 |
+| logs/website/deploy.log | 构建、切换、错误记录，仅服务器管理员读取 |
+| backups/website | 本地停写快照，保留最近三份。快照含敏感数据，另配置 COS 异地备份 |
+
+重装时先在 website-installer 目录执行 `git pull --ff-only`，核对脚本后再次安装。修改域名应编辑 website/.env，不要重新生成备份密钥。若 CVM 不能直连 Docker Hub，可在 .env 中用 NODE_IMAGE、GO_IMAGE 指定可信镜像源的同版本 Alpine 镜像。构建上下文仅为 src，运行配置与数据库均在上下文外。
+
+## 点击部署
+
+在 Actions → Deploy Website → Run workflow 中选择 main。默认先运行前端构建、Go 测试和临时 Compose 演练，全部通过后才用 SSH 请求发布。勾选 verify_only 只执行演练。普通 push 不会发布。
+
+服务器验证收到的提交号和拉取后的 main 一致，再执行 `docker compose build website`。如果两者不一致，重新在最新 main 运行。构建使用 Docker 默认网络和 BuildKit 缓存，Node 堆与 Go 运行时设有内存预算，非整个容器的硬性资源限制。构建中旧站保持运行。构建成功后短暂停站，备份数据，再执行 `up -d --no-build --wait`。相同提交重复发布会复用当前镜像。不会推送镜像到外部仓库。
+
+运行时仅加入外部网络 npm_default。Nginx Proxy Manager 的 Proxy Host 选择 http，目标 `bearlist-website`，端口 `8080`，为官网域名启用 HTTPS。无需宿主机映射端口。不要给部署使用的 SSH 密钥开放交互式 shell；Runner 出口地址可能变化。代理需允许安装包上传并保留 Host、Origin、路径。建议限制 /admin 和 /api/admin 访问来源。首次登录 /admin 后配置 COS，参见[官网部署说明](../../deploy/部署说明.md)。官网与 Cloud 分开管理。
+
+## 检查与回滚
+
+```bash
+cd /software/bearlist/website
+docker compose --env-file .env --env-file release.env ps
+docker exec bearlist-website /site health
+tail -n 60 /software/bearlist/logs/website/deploy.log
+curl -fsS https://www.example.com/healthz
+```
+
+如出现 `cmp` 配置不同的提示，先核对并重装服务器端脚本和模板。GitHub 只校验本机容器健康，域名、证书、代理与 COS 仍需分别验证。
+
+新容器启动或健康检查失败时自动尝试恢复旧镜像。首次部署没有上一版。有两次不同版本成功部署后，root 可用 `/software/bearlist/scripts/website-receive --rollback` 切回上一个镜像。回滚不会自动还原数据库或分支。涉及不兼容数据迁移时，应先停止写入并单独验证备份恢复。保留当前及上一版镜像，构建缓存由 Docker 管理，不会执行全局清理。
