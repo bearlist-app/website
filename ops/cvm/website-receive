@@ -16,10 +16,17 @@ echo "=== $(date -u +%FT%TZ) website deployment ===" >&2
 valid() { [[ $1 =~ ^[a-f0-9]{40}$ ]]; }
 fail() { echo "Website: $1" >&2; exit 1; }
 sync_source() {
-  local attempt
+  local attempt protocol
+  local -a options
   for attempt in 1 2 3; do
-    echo "Website: source update $attempt/3 for $target" >&2
-    if git -c http.version=HTTP/1.1 -c http.lowSpeedLimit=512 -c http.lowSpeedTime=45 "$@"; then
+    options=()
+    protocol=default
+    if (( attempt == 2 )); then
+      options=(-c http.version=HTTP/1.1)
+      protocol=HTTP/1.1
+    fi
+    echo "Website: source update $attempt/3 ($protocol) for $target" >&2
+    if git "${options[@]}" -c http.lowSpeedLimit=512 -c http.lowSpeedTime=45 "$@"; then
       return 0
     fi
     if (( attempt < 3 )); then sleep "$((attempt * 5))"; fi
@@ -63,7 +70,7 @@ else
     [[ $(git -C src remote get-url origin) == "$repo" && $(git -C src branch --show-current) == main ]] || fail "unexpected checkout"
     changes=$(git -C src status --porcelain --ignored)
     [[ -z $changes ]] || fail "local changes in src"
-    sync_source -C src fetch --quiet --no-tags origin refs/heads/main
+    (cd src && sync_source fetch --quiet --no-tags origin refs/heads/main)
     [[ $(git -C src rev-parse FETCH_HEAD) == "$target" ]] || fail "main changed; build not started"
     git -C src merge --ff-only --quiet "$target"
   fi
