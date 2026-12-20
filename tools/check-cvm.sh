@@ -19,6 +19,8 @@ request() {
 }
 if request invalid; then exit 1; fi
 request "$GITHUB_SHA"
+[[ $(sudo git -C "$base/website/src" rev-parse --is-shallow-repository) == true ]]
+[[ $(sudo git -C "$base/website/src" rev-list --count HEAD) == 1 ]]
 # A valid but unexpected revision must never reach the image build.
 unexpected=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 if request "$unexpected"; then exit 1; fi

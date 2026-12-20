@@ -17,7 +17,7 @@ valid() { [[ $1 =~ ^[a-f0-9]{40}$ ]]; }
 fail() { echo "Website: $1" >&2; exit 1; }
 sync_source() {
   local attempt protocol
-  local -a options
+  local -a options destination=()
   for attempt in 1 2 3; do
     options=()
     protocol=default
@@ -25,8 +25,12 @@ sync_source() {
       options=(-c http.version=HTTP/1.1)
       protocol=HTTP/1.1
     fi
+    # Each clone gets a fresh destination, even if the last one timed out.
+    if [[ $1 == clone ]]; then destination=("$stage/$attempt"); fi
     echo "Website: source update $attempt/3 ($protocol) for $target" >&2
-    if git "${options[@]}" -c http.lowSpeedLimit=512 -c http.lowSpeedTime=45 "$@"; then
+    if timeout -k 10s 240s git "${options[@]}" -c http.lowSpeedLimit=512 -c http.lowSpeedTime=45 \
+      "$@" "${destination[@]}"; then
+      if [[ $1 == clone ]]; then checkout=$stage/$attempt; fi
       return 0
     fi
     if (( attempt < 3 )); then sleep "$((attempt * 5))"; fi
@@ -64,9 +68,19 @@ else
   valid "$target" || fail "invalid revision"
   free_space "$(docker info --format '{{.DockerRootDir}}')" 3145728
   echo 'Updating website source from main'
-  if [[ ! -d src/.git ]]; then
-    sync_source clone --quiet --single-branch --branch main "$repo" src
+  [[ ! -L src ]] || fail "unexpected checkout"
+  if [[ ! -e src ]] || { [[ -d src ]] && [[ -n $(find src -maxdepth 0 -empty -print) ]]; }; then
+    stage=$(mktemp -d "$PWD/.source.XXXXXXXX")
+    trap 'rm -rf -- "$stage"' EXIT
+    sync_source clone --quiet --depth=1 --no-tags --single-branch --branch main "$repo"
+    [[ $(git -C "$checkout" rev-parse HEAD) == "$target" ]] || fail "main changed; build not started"
+    changes=$(git -C "$checkout" status --porcelain --ignored)
+    [[ -z $changes ]] || fail "local changes in checkout"
+    mv -T -- "$checkout" src
+    rm -rf -- "$stage"
+    trap - EXIT
   else
+    [[ -d src/.git && ! -L src/.git ]] || fail "invalid src; inspect before retrying"
     [[ $(git -C src remote get-url origin) == "$repo" && $(git -C src branch --show-current) == main ]] || fail "unexpected checkout"
     changes=$(git -C src status --porcelain --ignored)
     [[ -z $changes ]] || fail "local changes in src"
