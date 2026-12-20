@@ -24,6 +24,7 @@ request "$GITHUB_SHA"
 # A valid but unexpected revision must never reach the image build.
 unexpected=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 if request "$unexpected"; then exit 1; fi
+sudo grep -Fq 'Website: git pull 1/3' "$base/logs/website/deploy.log"
 sudo grep -Fq 'main changed; build not started' "$base/logs/website/deploy.log"
 if sudo grep -Fq "building $unexpected" "$base/logs/website/deploy.log"; then exit 1; fi
 [[ $(sudo git -C "$base/website/src" rev-parse HEAD) == "$GITHUB_SHA" ]]

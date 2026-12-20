@@ -27,8 +27,8 @@ sync_source() {
     fi
     # Each clone gets a fresh destination, even if the last one timed out.
     if [[ $1 == clone ]]; then destination=("$stage/$attempt"); fi
-    echo "Website: source update $attempt/3 ($protocol) for $target" >&2
-    if timeout -k 10s 240s git "${options[@]}" -c http.lowSpeedLimit=512 -c http.lowSpeedTime=45 \
+    echo "Website: git $1 $attempt/3 ($protocol) for $target" >&2
+    if timeout -k 10s 240s git "${options[@]}" -c core.hooksPath=/dev/null -c http.lowSpeedLimit=512 -c http.lowSpeedTime=45 \
       "$@" "${destination[@]}"; then
       if [[ $1 == clone ]]; then checkout=$stage/$attempt; fi
       return 0
@@ -84,11 +84,10 @@ else
     [[ $(git -C src remote get-url origin) == "$repo" && $(git -C src branch --show-current) == main ]] || fail "unexpected checkout"
     changes=$(git -C src status --porcelain --ignored)
     [[ -z $changes ]] || fail "local changes in src"
-    (cd src && sync_source fetch --quiet --no-tags origin refs/heads/main)
+    (cd src && sync_source pull --ff-only --no-rebase --no-tags --no-recurse-submodules --quiet origin main)
     [[ $(git -C src rev-parse FETCH_HEAD) == "$target" ]] || fail "main changed; build not started"
-    git -C src merge --ff-only --quiet "$target"
   fi
-  [[ $(git -C src rev-parse HEAD) == "$target" ]] || fail "main changed; run a new deployment"
+  [[ $(git -C src rev-parse HEAD) == "$target" ]] || fail "main changed; build not started"
   changes=$(git -C src status --porcelain --ignored)
   [[ -z $changes ]] || fail "local changes in src"
   echo "Website: verified source $target" >&2
