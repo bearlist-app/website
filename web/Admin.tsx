@@ -10,6 +10,8 @@ import {
   Copy,
   LogOut,
   RefreshCw,
+  Globe2,
+  ExternalLink,
   CheckCircle,
 } from "lucide-react";
 import VersionReview, { type Job } from "./VersionReview";
@@ -33,7 +35,13 @@ const arr = (s: string) =>
     .split("\n")
     .map((t) => t.trim())
     .filter(Boolean);
-type Storage = { Bucket: string; Region: string; Mode: string; Prefix: string };
+type Storage = {
+  Bucket: string;
+  Region: string;
+  Mode: string;
+  Prefix: string;
+  CDNDomain?: string;
+};
 type Plan = {
   On: boolean;
   Time: string;
@@ -89,6 +97,7 @@ export default function Admin() {
     [pass, password] = useState(""),
     [storage, store] = useState<Storage>({} as Storage),
     [checked, verify] = useState(false),
+    [preview, setPreview] = useState(""),
     [cosId, setCosId] = useState(""),
     [cosKey, setCosKey] = useState(""),
     [visible, reveal] = useState(false),
@@ -107,6 +116,7 @@ export default function Admin() {
     verify(false);
     say("");
   }
+  const domain = storage.CDNDomain?.trim() || "";
   const storageInput =
     storage.Mode === "managed"
       ? { ...storage, SecretId: cosId.trim(), SecretKey: cosKey.trim() }
@@ -141,8 +151,13 @@ export default function Admin() {
         if (!result) return;
         if (act === "token") key(result);
         if (act === "test") {
+          setPreview(result.DownloadURL || "");
           verify(true);
-          say("连接测试通过，请保存并启用");
+          say(
+            domain
+              ? "COS 连接测试通过，加速域名格式正确。请确认 CDN 可下载后再保存。"
+              : "COS 连接测试通过，请保存并启用",
+          );
           return;
         }
         if (act === "login") password("");
@@ -247,7 +262,7 @@ export default function Admin() {
           {page === 1 ? (
             <em>
               {checked
-                ? "测试通过"
+                ? "COS 测试通过"
                 : !s.Enabled ||
                     cosId ||
                     cosKey ||
@@ -537,6 +552,43 @@ export default function Admin() {
                     : "请在官网容器中设置 COS_SECRET_ID 和 COS_SECRET_KEY。"}
                 </small>
               )}
+              <div className="cdn-setting">
+                <label htmlFor="cdn-domain">
+                  <Globe2 aria-hidden="true" />
+                  自定义加速域名
+                  <span>可选</span>
+                </label>
+                <input
+                  id="cdn-domain"
+                  value={storage.CDNDomain || ""}
+                  placeholder="例如 dl.example.com"
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  spellCheck={false}
+                  inputMode="url"
+                  aria-describedby="cdn-hint"
+                  onChange={(e) =>
+                    changeStorage({ ...storage, CDNDomain: e.target.value })
+                  }
+                />
+                <small id="cdn-hint">
+                  仅用于官网下载安装包。请先配置 HTTPS 和 CDN 回源，保留完整文件路径。留空使用 COS 短期签名链接。
+                </small>
+                {domain && (
+                  <small>
+                    CDN 直链不含 COS 签名。请限制回源目录，禁止访问备份。撤回版本时需同步清理 CDN 缓存并禁用对应路径。
+                  </small>
+                )}
+                {checked && domain && (
+                  preview ? (
+                    <a href={preview} target="_blank" rel="noreferrer">
+                      试下载已发布的安装包 <ExternalLink aria-hidden="true" />
+                    </a>
+                  ) : (
+                    <small>当前存储目录没有已发布的安装包可供试下载。</small>
+                  )
+                )}
+              </div>
               <div className="actions">
                 <button
                   className="btn"
@@ -569,7 +621,7 @@ export default function Admin() {
                   <Copy />
                 </button>
               </div>
-              <p>CLI 使用官网地址申请临时上传链接。</p>
+              <p>CLI 通过官网上传安装包，不受下载加速域名影响。</p>
             </>
           )}
           {page === 2 && (

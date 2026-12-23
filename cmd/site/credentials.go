@@ -78,20 +78,42 @@ func (a *App) access(s Storage) Storage {
 	return s
 }
 
-func (a *App) configureStorage(r *http.Request, save bool) error {
-	var input storageInput
+func (a *App) configureStorage(r *http.Request, save bool) (any, error) {
+	var input struct {
+		storageInput
+		CDNDomain string
+	}
 	if decode(r, &input) != nil {
-		return bad
+		return nil, bad
+	}
+	host, err := normalizeCDN(input.CDNDomain)
+	if err != nil {
+		return nil, err
 	}
 	s := input.Storage
 	s.Bucket = strings.TrimSpace(s.Bucket)
 	s.Region = strings.TrimSpace(s.Region)
 	s.Prefix = strings.TrimSpace(s.Prefix)
 	if !s.valid() {
-		return errors.New("请检查完整存储桶名称、地域和以 / 结尾的存储目录，不能使用 backups/")
+		return nil, errors.New("请检查完整存储桶名称、地域和以 / 结尾的存储目录，不能使用 backups/")
 	}
+	settings := storageSettings{Storage: s, CDNDomain: host}
+	if err := a.verifyStorage(r, settings, input.cosKeys, save); err != nil {
+		return nil, err
+	}
+	if !save && host != "" {
+		for _, v := range a.catalog() {
+			if link := settings.cdnURL(v); link != "" {
+				return map[string]string{"DownloadURL": link}, nil
+			}
+		}
+	}
+	return true, nil
+}
+
+func (a *App) verifyStorage(r *http.Request, settings storageSettings, k cosKeys, save bool) error {
+	s := settings.Storage
 	old := a.storage()
-	k := input.cosKeys
 	k.SecretID = strings.TrimSpace(k.SecretID)
 	k.SecretKey = strings.TrimSpace(k.SecretKey)
 	switch s.Mode {
@@ -138,10 +160,14 @@ func (a *App) configureStorage(r *http.Request, save bool) error {
 	if !a.authorized(r) {
 		return bad
 	}
-	args := []any{"storage", s}
+	args := []any{"storage", settings}
 	if s.Mode == "managed" {
 		args = append(args, credentialSlot, s.sealed)
 	}
-	a.set("启用 COS "+s.Bucket+" · "+s.Mode, args...)
+	delivery := "COS 签名下载"
+	if settings.CDNDomain != "" {
+		delivery = "下载加速 " + settings.CDNDomain
+	}
+	a.set("启用 COS "+s.Bucket+" · "+s.Mode+" · "+delivery, args...)
 	return nil
 }
