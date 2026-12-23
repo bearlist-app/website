@@ -25,28 +25,35 @@ import {
   Apple,
   Tag,
   Smartphone,
+  Terminal,
+  CircleHelp,
+  History as HistoryIcon,
 } from "lucide-react";
 import "./style.css";
+import "./downloads.css";
 const Admin = lazy(() => import("./Admin"));
 const ua = navigator.userAgent;
-const sys = /Android/i.test(ua)
-  ? "android"
-  : /iPhone|iPod|iPad/i.test(ua) ||
-      (/Mac/i.test(navigator.platform) && navigator.maxTouchPoints > 1)
-    ? "ios"
-    : /Mobile/i.test(ua)
-      ? "mobile"
-      : /Windows/i.test(ua)
-        ? "windows"
-        : /Macintosh/i.test(ua)
-          ? "darwin"
-          : /Linux/i.test(ua)
-            ? "linux"
-            : "unknown";
-const mobile = ["android", "ios", "mobile"].includes(sys);
+const sys = /HarmonyOS|OpenHarmony/i.test(ua)
+  ? "harmony"
+  : /Android/i.test(ua)
+    ? "android"
+    : /iPhone|iPod|iPad/i.test(ua) ||
+        (/Mac/i.test(navigator.platform) && navigator.maxTouchPoints > 1)
+      ? "ios"
+      : /Mobile/i.test(ua)
+        ? "mobile"
+        : /Windows/i.test(ua)
+          ? "windows"
+          : /Macintosh/i.test(ua)
+            ? "darwin"
+            : /Linux/i.test(ua)
+              ? "linux"
+              : "unknown";
+const mobile = ["android", "ios", "mobile", "harmony"].includes(sys);
 const pc = ["windows", "linux", "darwin"];
 const names: Record<string, string> = {
   android: "Android",
+  harmony: "HarmonyOS",
   ios: "iOS",
   darwin: "macOS",
   windows: "Windows",
@@ -290,7 +297,7 @@ function Preview() {
   );
 }
 function Home({ rows }: { rows: Row[] }) {
-  const available = latest(rows, sys),
+  const available = sys === "ios" ? [] : latest(rows, sys),
     r = available[0],
     direct = available.length === 1;
   return (
@@ -314,8 +321,8 @@ function Home({ rows }: { rows: Row[] }) {
             </p>
             <div className="cta">
               {mobile && !r ? (
-                <a href="#features">
-                  了解功能 <ArrowDown />
+                <a className="btn" href="/download">
+                  <Smartphone /> 查看下载选项
                 </a>
               ) : (
                 <a
@@ -330,7 +337,7 @@ function Home({ rows }: { rows: Row[] }) {
                     : "查看下载选项"}
                 </a>
               )}
-              {!mobile && r && (
+              {direct && (
                 <a href="/download">
                   其他平台 <ArrowRight />
                 </a>
@@ -390,66 +397,207 @@ function FileLink({
     </a>
   );
 }
-function Downloads({ rows }: { rows: Row[] }) {
-  const systems = mobile ? (sys == "mobile" ? ["ios", "android"] : [sys]) : pc;
-  const first = systems.includes(sys) ? sys : systems[0];
-  const block = (os: string, big: boolean) => {
-    const entries = latest(rows, os);
+function DownloadIcon({ os }: { os: string }) {
+  if (os === "android")
     return (
-      <div key={os} className={big ? "recommended" : "line"}>
-        {big && <i className={"bear " + (mobile ? "phone" : "peek")} />}
-        <strong>
-          <Icon os={os} />
-          {names[os]}
-          {big && " 版"}
-        </strong>
-        {!entries.length ? (
-          <small className="unavailable">
-            {mobile ? "暂未开放下载" : "暂无安装包"}
-          </small>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M1 18A11 11 0 0 1 23 18H1" />
+        <path
+          d="M7 10L4 5M17 10L20 5"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        />
+        <g fill="white">
+          <circle cx="7.5" cy="13.8" r="1.15" />
+          <circle cx="16.5" cy="13.8" r="1.15" />
+        </g>
+      </svg>
+    );
+  if (os === "harmony")
+    return (
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        fill="none"
+      >
+        <circle cx="12" cy="10" r="7.5" />
+        <path d="M7 21.4H17" />
+      </svg>
+    );
+  if (os === "linux") return <Terminal />;
+  return <Icon os={os} />;
+}
+const guide: Record<string, string> = {
+  windows:
+    "更新前，请右键单击系统托盘中的小熊清单图标，选择「退出」，再运行 MSI 安装包。",
+  darwin:
+    "退出小熊清单，打开 PKG 文件，按提示完成安装。请确认 Mac 的芯片类型与安装包一致。",
+  linux:
+    "退出小熊清单，用系统的软件安装器打开 DEB 文件。请确认架构与系统匹配。",
+  android: "请在安卓手机上打开下载的 APK 文件，按系统提示完成安装。",
+};
+const descriptions: Record<string, string> = {
+  windows: "Windows 电脑",
+  darwin: "Mac 电脑",
+  linux: "Debian / Ubuntu",
+  android: "安卓手机",
+  ios: "iPhone",
+  harmony: "鸿蒙原生版",
+};
+function Downloads({ rows }: { rows: Row[] }) {
+  const [phone, setPhone] = useState(mobile);
+  const [help, toggle] = useState(false);
+  const os = sys === "mobile" || sys === "unknown" ? "" : sys;
+  const packages = (target: string) =>
+    ["ios", "harmony"].includes(target) ? [] : latest(rows, target);
+  const current = packages(os);
+  const first = current.length === 1 ? current[0] : null;
+  const href = (r: Row) =>
+    "/downloads/" +
+    encodeURIComponent(r.ID) +
+    "?platform=" +
+    encodeURIComponent(r.Platform);
+  function spec(r: Row) {
+    const cpu =
+      r.Platform === "darwin-arm64"
+        ? "Apple 芯片"
+        : r.Platform === "darwin-amd64"
+          ? "Intel x64"
+          : arch(r);
+    return [cpu, fmt(r), size(r)].filter(Boolean).join(" · ");
+  }
+  function row(target: string, r?: Row) {
+    return (
+      <div className="dl-row" key={r?.Platform || target}>
+        <span className={"dl-icon " + target}>
+          <DownloadIcon os={target} />
+        </span>
+        <div>
+          <b>{names[target]}</b>
+          <small>{r ? spec(r) : descriptions[target]}</small>
+        </div>
+        {r ? (
+          <a
+            aria-label={"下载 " + names[target] + " " + spec(r)}
+            href={href(r)}
+          >
+            <Download />
+            {fmt(r)}
+          </a>
         ) : (
-          <div className="entries">
-            {entries.map((r) => (
-              <div key={r.ID}>
-                <small>
-                  v{r.Version}　{arch(r)}　{r.Name && fmt(r) + "　" + size(r)}
-                </small>
-                <FileLink r={r} primary={big} />
-                {r.Hash && <Hash r={r} />}
-              </div>
-            ))}
-          </div>
+          <span className="dl-later">稍后提供</span>
         )}
       </div>
     );
-  };
+  }
+  function group(devices: string[], isPhone: boolean) {
+    return (
+      <section className={"dl-group" + (phone === isPhone ? " visible" : "")}>
+        <h3>
+          {isPhone ? (
+            <>
+              <Smartphone />
+              手机端
+            </>
+          ) : (
+            <>
+              <Monitor />
+              电脑端
+            </>
+          )}
+        </h3>
+        {devices.map((target) => {
+          const entries = packages(target);
+          return entries.length
+            ? entries.map((r) => row(target, r))
+            : row(target);
+        })}
+      </section>
+    );
+  }
   return (
-    <main className="wrap downloads">
-      <div className="heading">
-        <div>
-          <h1>下载小熊清单</h1>
-          {!mobile && <p>选择你的设备，获取对应版本。</p>}
-        </div>
-        {!mobile && (
-          <a href="/history">
-            <Clock />
-            查看版本历史 <ArrowRight />
-          </a>
-        )}
+    <main className="download-center">
+      <div className="dl-top">
+        <h1>下载小熊清单</h1>
+        <a href="/history">
+          <HistoryIcon />
+          版本历史
+        </a>
       </div>
-      {block(first, true)}
-      {!mobile && <h2>其他平台</h2>}
-      {systems.filter((x) => x !== first).map((x) => block(x, false))}
-      {mobile && (
-        <>
-          <a className="line" href="/#features">
-            了解功能 <ArrowRight />
-          </a>
-          <a className="line" href="/history">
-            版本历史 <ArrowRight />
-          </a>
-        </>
+      <section className={"dl-hero" + (mobile ? " handheld" : "")}>
+        <div className="dl-art" aria-hidden="true">
+          <span>✦</span>
+          <i className="bear" />
+          <span>✦</span>
+        </div>
+        <div className="dl-kicker">{os ? "适合当前设备" : "选择你的设备"}</div>
+        <h2 className={os === "harmony" ? "long" : ""}>
+          <span className={"dl-icon " + os}>
+            <DownloadIcon os={os} />
+          </span>
+          {os ? names[os] + " 版" : "小熊清单"}
+        </h2>
+        <p>
+          {first
+            ? "v" + first.Version + " · " + spec(first)
+            : current.length
+              ? "请选择适合的处理器架构"
+              : os
+                ? "稍后提供"
+                : "查看各平台安装包"}
+        </p>
+        <div className="dl-links">
+          {first ? (
+            <>
+              <a className="dl-primary" href={href(first)}>
+                <Download />
+                下载 {names[os]} 版
+              </a>
+              <button aria-expanded={help} onClick={() => toggle(!help)}>
+                <CircleHelp />
+                安装指南
+              </button>
+              {first.Hash && <Hash r={first} />}
+            </>
+          ) : (
+            <a
+              href="#platforms"
+              className="dl-primary"
+              onClick={() => setPhone(current.length ? false : mobile)}
+            >
+              {current.length ? "选择安装包" : "查看其他平台"}
+              <ArrowDown />
+            </a>
+          )}
+        </div>
+      </section>
+      {help && first && (
+        <div className="dl-help">
+          <b>安装指南</b>
+          <p>{guide[os]}</p>
+          {first.Compatibility && <p>{first.Compatibility}</p>}
+        </div>
       )}
+      <div className="dl-tabs" id="platforms">
+        <h2>全部平台</h2>
+        <button aria-pressed={phone} onClick={() => setPhone(true)}>
+          手机端
+        </button>
+        <button aria-pressed={!phone} onClick={() => setPhone(false)}>
+          电脑端
+        </button>
+      </div>
+      <div className="dl-grid">
+        {group(["windows", "darwin", "linux"], false)}
+        {group(["android", "harmony", "ios"], true)}
+      </div>
+      <p className="dl-tip">
+        <Info />
+        {first ? guide[os] : "登录同一账号，即可在不同设备间同步清单。"}
+      </p>
     </main>
   );
 }
@@ -629,7 +777,7 @@ function Website() {
   const [rows, set] = useState<Row[] | null>(null),
     [failed, fail] = useState(false);
   useEffect(() => {
-    fetch("/api/catalog?device=" + sys)
+    fetch("/api/catalog?device=" + (route === "/download" ? "downloads" : sys))
       .then((r) => {
         if (!r.ok) throw Error();
         return r.json();
@@ -652,9 +800,16 @@ function Website() {
         <Home rows={rows} />
       )}
       <footer className="release-policy wrap">
-        <a href="https://github.com/bearlist-app/app/blob/main/CODE_SIGNING.md">Code signing policy</a>
-        <a href="https://github.com/bearlist-app/app/blob/main/PRIVACY.md">客户端隐私说明</a>
-        <small>小熊清单计划申请 SignPath Foundation 免费代码签名。Windows 2.2.1 安装包尚未签名。</small>
+        <a href="https://github.com/bearlist-app/app/blob/main/CODE_SIGNING.md">
+          Code signing policy
+        </a>
+        <a href="https://github.com/bearlist-app/app/blob/main/PRIVACY.md">
+          客户端隐私说明
+        </a>
+        <small>
+          小熊清单计划申请 SignPath Foundation 免费代码签名。Windows
+          安装包的签名状态请以文件属性为准。
+        </small>
       </footer>
     </>
   );

@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 type Record struct {
@@ -26,9 +27,11 @@ type Record struct {
 }
 type Task struct {
 	pub.Job
-	Owner   string
-	Storage Storage
-	Created int64
+	Owner           string
+	Storage         Storage
+	Created         int64
+	RejectedAt      int64
+	RejectionReason string
 }
 
 func (a *App) catalog() (rs []Record) { a.get("catalog", &rs); return }
@@ -92,7 +95,11 @@ func (a *App) releaseAction(r *http.Request, action string, t Token) (any, error
 			seen[i.Platform] = true
 		}
 		id := pub.Hash([]byte(t.ID + enc(list)))
-		if a.get("task:"+id, &task) && (task.State == "published" || task.State == "draft") {
+		a.get("task:"+id, &task)
+		if task.State == "rejected" {
+			return nil, errors.New("这批草稿已被拒绝，请修改安装包或更新说明后重新提交")
+		}
+		if task.State == "published" || task.State == "draft" {
 			for _, r := range a.catalog() {
 				for _, f := range task.Files {
 					if r.Platform == f.Item.Platform && r.Version == f.Item.Version && r.Reason != "" {
@@ -276,10 +283,20 @@ func (a *App) moderate(act string, r *http.Request) (any, error) {
 	if decode(r, &p) != nil {
 		return nil, bad
 	}
-	if act == "publish" {
+	if act == "publish" || act == "reject" {
 		var t Task
-		if !a.get("task:"+p.ID, &t) || t.State != "draft" {
-			return nil, bad
+		if !a.get("task:"+p.ID, &t) || t.State != "draft" || len(t.Files) == 0 {
+			return nil, errors.New("草稿不存在或已处理，请刷新后查看")
+		}
+		if act == "reject" {
+			reason := strings.TrimSpace(p.Reason)
+			if reason == "" || utf8.RuneCountInString(reason) > 500 {
+				return nil, errors.New("拒绝原因需填写 1 到 500 个字符")
+			}
+			// Keep the reason out of pub.Job, which is also returned to CLI callers.
+			t.State, t.RejectionReason, t.RejectedAt = "rejected", reason, time.Now().Unix()
+			a.set("管理员拒绝草稿 v"+t.Files[0].Item.Version+" · "+t.ID, "task:"+t.ID, t)
+			return true, nil
 		}
 		for _, f := range t.Files {
 			if f.Item.Version != t.Files[0].Item.Version {
@@ -334,8 +351,17 @@ func (a *App) public(w http.ResponseWriter, r *http.Request) (any, error) {
 		d = q
 	}
 	out := []Record{}
+	// Only the download center opts into a cross-device list. Keep history device-specific.
+	latest := q == "downloads"
+	seen := map[string]bool{}
 	for _, v := range a.catalog() {
-		if (d == "desktop" && !pub.Mobile(v.Platform)) || d == v.Platform || d == "mobile" && pub.Mobile(v.Platform) {
+		if latest {
+			if v.Reason != "" || seen[v.Platform] || v.Platform == "ios" || v.Key == "" {
+				continue
+			}
+			seen[v.Platform] = true
+		}
+		if latest || (d == "desktop" && !pub.Mobile(v.Platform)) || d == v.Platform || d == "mobile" && pub.Mobile(v.Platform) {
 			v.Key = ""
 			v.Storage = Storage{}
 			v.Signed = nil
@@ -348,7 +374,7 @@ func (a *App) download(w http.ResponseWriter, r *http.Request) {
 	d := device(r)
 	for _, v := range a.catalog() {
 		if v.ID == r.PathValue("id") && v.Reason == "" && v.Key != "" {
-			if d != "desktop" && d != v.Platform {
+			if d != "desktop" && d != v.Platform && r.URL.Query().Get("platform") != v.Platform {
 				http.Redirect(w, r, "/history", 302)
 				return
 			}

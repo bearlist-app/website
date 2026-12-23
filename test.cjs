@@ -54,13 +54,13 @@ fs.mkdirSync(out, { recursive: true });
     await pc.getByText("SHA-256").first().click();
     assert((await pc.locator("code").textContent()).length === 64);
     const dl = pc.waitForEvent("download");
-    await pc.getByText("下载安装包").click();
+    await pc.getByText("下载 Windows 版").click();
     assert.match((await dl).suggestedFilename(), /\.msi$/);
     await open(pc, "/history");
     await pc.getByLabel("平台").selectOption("");
     await shot(pc, "history");
     await button(pc, "完整功能清单").click();
-    await pc.getByText(/四象限与时间线/).waitFor();
+    await pc.getByText(/四象限与时间线/).first().waitFor();
     await pc.locator("input").fill("不存在");
     await pc.getByText("没有匹配的版本").waitFor();
     await pc.locator("input").fill("四象限");
@@ -73,6 +73,7 @@ fs.mkdirSync(out, { recursive: true });
       ["android", "Mozilla/5.0 (Linux; Android 14) Mobile", 390, 844],
       ["ios", "Mozilla/5.0 (iPhone; CPU iPhone OS 17) Mobile", 375, 812],
       ["tablet", "Mozilla/5.0 (iPad; CPU OS 17) Mobile", 1024, 768],
+      ["harmony", "Mozilla/5.0 (Linux; Android; HarmonyOS) Mobile", 390, 844],
     ]) {
       const p = await page(w, h, ua);
       for (const [name, path] of [
@@ -82,11 +83,42 @@ fs.mkdirSync(out, { recursive: true });
       ]) {
         await open(p, path);
         await shot(p, os + name);
-        assert.doesNotMatch(
-          await p.innerText("body"),
-          /Windows|Linux|macOS|网页|PWA|自建|桌面|MSI|Docker/,
-        );
-        if (name === "history")
+        if (name === "download") {
+          const center = p.locator(".download-center");
+          assert.equal(
+            (await center
+              .locator(".dl-later")
+              .filter({ hasText: "稍后提供" })
+              .count()) >= 2,
+            true,
+          );
+          assert.equal(
+            await center
+              .locator(".dl-row")
+              .filter({ hasText: /HarmonyOS|iOS/ })
+              .locator("a")
+              .count(),
+            0,
+          );
+          if (os === "android") {
+            const apk = p.waitForEvent("download");
+            await p.getByText("下载 Android 版").click();
+            assert.match((await apk).suggestedFilename(), /\.apk$/);
+          } else {
+            await p.locator(".dl-hero").getByText("稍后提供").waitFor();
+          }
+          if (w < 760) {
+            await button(p, "电脑端").click();
+            await p.locator(".dl-row").filter({ hasText: "Windows" }).waitFor();
+            await button(p, "手机端").click();
+          }
+        } else {
+          assert.doesNotMatch(
+            await p.locator("main, .sky").first().innerText(),
+            /Windows|Linux|macOS|网页|PWA|自建|桌面|MSI|Docker/,
+          );
+        }
+        if (name === "history" && os !== "harmony")
           assert(
             (await p.innerText("body")).includes(
               os === "android" ? "v2.2.0" : "暂无版本记录",

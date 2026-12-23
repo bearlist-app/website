@@ -59,6 +59,12 @@ func fixture(t *testing.T) (*App, string) {
 				http.NotFound(w, r)
 				return
 			}
+			// Simulate the response overrides on a signed object download.
+			for _, h := range []string{"content-type", "content-disposition"} {
+				if value := r.URL.Query().Get("response-" + h); value != "" {
+					w.Header().Set(h, value)
+				}
+			}
 			w.Header().Set("Content-Length", fmt.Sprint(len(b)))
 			w.Write(b)
 		case "DELETE":

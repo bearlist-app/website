@@ -1,0 +1,400 @@
+.download-center {
+  width: min(1080px, 90%);
+  margin: auto;
+  font-size: 16px;
+}
+.dl-top,
+.dl-links,
+.dl-row,
+.dl-tabs,
+.dl-group h3,
+.dl-tip,
+.dl-hero h2,
+.dl-kicker {
+  display: flex;
+  align-items: center;
+}
+.dl-top {
+  margin: 48px 0 24px;
+  justify-content: space-between;
+}
+.dl-top h1 {
+  font-size: 36px;
+}
+.dl-top a {
+  display: none;
+}
+.dl-hero {
+  border-radius: 24px;
+  position: relative;
+  isolation: isolate;
+  padding: 38px 50px 42px;
+  background: linear-gradient(115deg, #f1f6ff, #e7f0ff 50%, #d2e2ff);
+}
+.dl-art {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: -1;
+  border-radius: inherit;
+  display: grid;
+  place-items: center;
+  padding-left: 55%;
+}
+.dl-art .bear {
+  width: 270px;
+  filter: drop-shadow(0 10px 9px #6186c730);
+}
+.handheld .bear {
+  background-position: 0 100%;
+}
+.dl-art:before,
+.dl-art:after {
+  content: "";
+  position: absolute;
+  left: 77.5%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  border: 1px solid #ffffffbc;
+  width: 310px;
+  height: 310px;
+  z-index: -1;
+  background: linear-gradient(#ffffff99, #ffffff22);
+}
+.dl-art:before {
+  width: 400px;
+  height: 400px;
+  background: none;
+}
+.dl-art span {
+  position: absolute;
+  top: 14%;
+  right: 38%;
+  color: white;
+  font-size: 33px;
+}
+.dl-art span:last-child {
+  top: 60%;
+  right: 6%;
+  color: #ffbb48;
+  font-size: 28px;
+}
+.dl-kicker {
+  font-size: 14px;
+  gap: 7px;
+  color: #425fba;
+  font-weight: 600;
+}
+.dl-kicker:before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 8px;
+  background: #5074ff;
+}
+.dl-hero h2 {
+  gap: 13px;
+  margin: 10px 0 6px;
+  font-size: 34px;
+  line-height: 1.4;
+}
+.dl-hero h2 svg {
+  width: 1em;
+  height: 1em;
+}
+.dl-hero p {
+  font-size: 15px;
+  color: #51688b;
+}
+.dl-links {
+  gap: 22px;
+  margin-top: 28px;
+  font-size: 15px;
+  flex-wrap: wrap;
+}
+.dl-links .dl-primary {
+  background: var(--blue);
+  color: white;
+  font-weight: 600;
+  font-size: 17px;
+  padding: 14px 28px;
+  border-radius: 12px;
+  box-shadow: 0 6px 12px #4160fe22;
+}
+.dl-links .dl-primary:hover {
+  background: #274be0;
+}
+.dl-help {
+  padding: 18px;
+  background: #f4f7ff;
+  margin-top: 12px;
+  border-radius: 14px;
+  font-size: 15px;
+}
+.dl-tabs {
+  gap: 20px;
+  margin: 38px 0 18px;
+}
+.dl-tabs h2 {
+  font-size: 23px;
+}
+.dl-tabs button {
+  display: none;
+}
+.dl-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+.dl-group {
+  padding: 20px 26px 5px;
+  border: 1px solid #dfe6f3;
+  border-radius: 18px;
+}
+.dl-group h3 {
+  font-size: 17px;
+  gap: 9px;
+  margin: 1px 0 6px;
+}
+.dl-group h3 svg {
+  color: var(--blue);
+}
+.dl-row {
+  min-height: 81px;
+  gap: 15px;
+  border-top: 1px solid #ecf0f8;
+}
+.dl-row:first-of-type {
+  border: 0;
+}
+.dl-icon {
+  display: flex;
+  justify-content: center;
+}
+.dl-row .dl-icon {
+  width: 36px;
+  font-size: 23px;
+}
+.dl-icon.windows {
+  color: #1682ef;
+}
+.dl-icon.android {
+  color: #20a264;
+}
+.dl-icon.linux {
+  color: #bd7512;
+}
+.dl-icon.harmony {
+  color: #265cff;
+}
+.dl-row small {
+  display: block;
+  font-size: 13px;
+  margin-top: 1px;
+}
+.dl-row a,
+.dl-later {
+  font-size: 14px;
+  margin-left: auto;
+  padding: 7px 13px;
+  white-space: nowrap;
+}
+.dl-row a {
+  background: #f0f4ff;
+  border-radius: 9px;
+}
+.dl-later {
+  color: var(--muted);
+}
+.dl-row a:hover {
+  background: #e2e9ff;
+}
+.dl-row a svg {
+  width: 15px;
+}
+.dl-tip {
+  font-size: 14px;
+  gap: 8px;
+  margin: 25px 0 33px;
+}
+.dl-tip svg {
+  color: var(--blue);
+}
+@media (max-width: 1000px) {
+  .dl-group {
+    padding: 16px 15px 5px;
+  }
+  .dl-grid {
+    gap: 14px;
+  }
+  .dl-row {
+    gap: 9px;
+  }
+  .dl-row a {
+    padding: 7px 9px;
+  }
+  .dl-hero {
+    padding-left: 30px;
+  }
+  .dl-art .bear {
+    width: 225px;
+  }
+  .dl-links {
+    gap: 13px;
+  }
+}
+@media (max-width: 760px) {
+  .download-center {
+    width: 91%;
+  }
+  .dl-top {
+    margin: 26px 0 16px;
+  }
+  .dl-top h1 {
+    font-size: 26px;
+  }
+  .dl-top a {
+    display: flex;
+    font-size: 13px;
+    gap: 5px;
+  }
+  .dl-hero {
+    border-radius: 19px;
+    padding: 23px 20px 19px;
+  }
+  .dl-kicker {
+    font-size: 12px;
+  }
+  .dl-hero h2 {
+    font-size: 24px;
+    gap: 8px;
+    margin: 12px 0 5px;
+  }
+  .dl-hero h2.long {
+    font-size: clamp(17px, 5.3vw, 24px);
+  }
+  .dl-hero p {
+    font-size: 13px;
+    width: 60%;
+    line-height: 1.65;
+  }
+  .dl-art {
+    height: 144px;
+    padding-left: 62%;
+  }
+  .dl-art .bear {
+    width: min(34vw, 138px);
+  }
+  .dl-art:after {
+    width: 142px;
+    height: 142px;
+  }
+  .dl-art:before {
+    height: 186px;
+    width: 186px;
+  }
+  .dl-art span,
+  .dl-art span:last-child {
+    font-size: 14px;
+  }
+  .dl-links {
+    margin-top: 36px;
+    justify-content: center;
+    gap: 13px 25px;
+  }
+  .dl-links .dl-primary {
+    font-size: 16px;
+    padding: 12px 10px;
+    width: 100%;
+  }
+  .dl-links button {
+    font-size: 13px;
+  }
+  .dl-tabs {
+    gap: 17px;
+    margin: 24px 0 13px;
+  }
+  .dl-tabs h2 {
+    font-size: 18px;
+    margin-right: auto;
+  }
+  .dl-tabs button {
+    display: flex;
+    font-size: 14px;
+    color: var(--muted);
+    padding: 5px 1px;
+  }
+  .dl-tabs [aria-pressed="true"] {
+    color: var(--blue);
+    border-bottom: 2px solid var(--blue);
+  }
+  .dl-grid {
+    display: block;
+  }
+  .dl-group {
+    padding: 0 15px;
+    border-radius: 15px;
+  }
+  .dl-group h3,
+  .dl-group:not(.visible) {
+    display: none;
+  }
+  .dl-row {
+    min-height: 75px;
+    gap: 10px;
+  }
+  .dl-row .dl-icon {
+    width: 28px;
+    font-size: 20px;
+  }
+  .dl-row b {
+    font-size: 15px;
+  }
+  .dl-row small {
+    font-size: 12px;
+  }
+  .dl-row a,
+  .dl-later {
+    font-size: 13px;
+    padding: 7px 9px;
+    gap: 4px;
+  }
+  .dl-tip {
+    font-size: 12px;
+    align-items: flex-start;
+    margin: 19px 1px 25px;
+  }
+  .dl-tip svg {
+    margin-top: 2px;
+  }
+}
+@media (max-width: 365px) {
+  .dl-top h1 {
+    font-size: 22px;
+  }
+  .dl-hero {
+    padding: 18px 14px;
+  }
+  .dl-row a,
+  .dl-later {
+    padding: 7px 4px;
+  }
+  .dl-row small {
+    font-size: 11px;
+  }
+  .dl-tabs {
+    gap: 11px;
+  }
+  .dl-hero h2 {
+    font-size: 21px;
+  }
+  .dl-art {
+    height: 118px;
+  }
+  .dl-group {
+    padding: 0 9px;
+  }
+  .dl-row .dl-icon {
+    width: 23px;
+  }
+}

@@ -8,9 +8,11 @@ import (
 	"errors"
 	cos "github.com/tencentyun/cos-go-sdk-v5"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"regexp"
 	"strings"
 	"time"
@@ -68,7 +70,16 @@ func (s Storage) sign(method, key string) (string, error) {
 	if method == "GET" {
 		ttl = 2 * time.Minute
 	}
-	u, e := c.Object.GetPresignedURL2(context.Background(), method, key, ttl, nil)
+	var options any
+	// APK files are ZIP containers. Preserve the Android type and filename even when
+	// object storage or the browser would otherwise identify the bytes as a ZIP.
+	if method == "GET" && strings.HasSuffix(key, ".apk") {
+		options = &cos.ObjectGetOptions{
+			ResponseContentType:        "application/vnd.android.package-archive",
+			ResponseContentDisposition: mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(key)}),
+		}
+	}
+	u, e := c.Object.GetPresignedURL2(context.Background(), method, key, ttl, options)
 	if e != nil {
 		return "", storageErr
 	}

@@ -71,11 +71,15 @@ const { TEST_URL, TEST_PASSWORD, QA_PC_DIR, QA_OUT } = process.env;
     await p.getByLabel("Linux x64 更新内容").fill("优化 Linux 托盘");
     await click("上传并保存草稿");
     await p.getByText(/草稿已保存/).waitFor({ timeout: 90000 });
-    await p.locator("summary").first().click();
     await p.getByRole("button", { name: "确认发布全部平台（3）" }).waitFor();
     assert.equal(await p.getByRole("button", { name: /确认发布/ }).count(), 1);
-    await p.getByText(/本次更新 · 优化 Linux 托盘/).waitFor();
-    assert.equal(await p.getByText(/本次更新 · 新增桌面端更新检查/).count(), 2);
+    await p.getByText("新增桌面端更新检查", { exact: true }).waitFor();
+    await p.getByRole("tab", { name: "Linux x64" }).click();
+    await p.getByText("优化 Linux 托盘", { exact: true }).waitFor();
+    assert.equal(
+      await p.getByText("新增桌面端更新检查", { exact: true }).count(),
+      0,
+    );
     assert.deepEqual(errors, []);
     console.log("Admin upload and review OK");
   } finally {

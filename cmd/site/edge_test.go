@@ -118,6 +118,30 @@ func TestPublishBoundaries(t *testing.T) {
 	a.set("", "tokens", []Token{token})
 	call("prepare", []pub.Item{i}, 400)
 }
+func TestDownloadCenter(t *testing.T) {
+	a, _ := fixture(t)
+	rows := []Record{}
+	for n, platform := range []string{"android", "ios", "windows-amd64", "android", "android", "darwin-arm64", "darwin-amd64"} {
+		rec := Record{Item: pub.Item{Platform: platform}, ID: string(rune('a' + n)), Key: "private", Storage: Storage{Bucket: "hidden"}}
+		if n == 0 {
+			rec.Reason = "已撤回"
+		}
+		rows = append(rows, rec)
+	}
+	a.set("", "catalog", rows)
+	r := httptest.NewRequest("GET", "/api/catalog?device=downloads", nil)
+	r.Header.Set("User-Agent", "Android")
+	result, _ := a.public(httptest.NewRecorder(), r)
+	got := result.([]Record)
+	if len(got) != 4 || got[0].ID != "c" || got[1].ID != "d" || strings.Contains(enc(got), "private") || strings.Contains(enc(got), "hidden") {
+		t.Fatal(got)
+	}
+	a.set("", "catalog", rows[:1])
+	result, _ = a.public(httptest.NewRecorder(), r)
+	if len(result.([]Record)) != 0 {
+		t.Fatal("withdrawn APK offered")
+	}
+}
 func TestDevicesAndWithdrawal(t *testing.T) {
 	a, url := fixture(t)
 	rs := []Record{}
