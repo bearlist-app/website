@@ -351,8 +351,17 @@ func (a *App) public(w http.ResponseWriter, r *http.Request) (any, error) {
 		d = q
 	}
 	out := []Record{}
+	// Only the download center opts into a cross-device list. Keep history device-specific.
+	latest := q == "downloads"
+	seen := map[string]bool{}
 	for _, v := range a.catalog() {
-		if (d == "desktop" && !pub.Mobile(v.Platform)) || d == v.Platform || d == "mobile" && pub.Mobile(v.Platform) {
+		if latest {
+			if v.Reason != "" || seen[v.Platform] || v.Platform == "ios" || v.Key == "" {
+				continue
+			}
+			seen[v.Platform] = true
+		}
+		if latest || (d == "desktop" && !pub.Mobile(v.Platform)) || d == v.Platform || d == "mobile" && pub.Mobile(v.Platform) {
 			v.Key = ""
 			v.Storage = Storage{}
 			v.Signed = nil
@@ -365,7 +374,7 @@ func (a *App) download(w http.ResponseWriter, r *http.Request) {
 	d := device(r)
 	for _, v := range a.catalog() {
 		if v.ID == r.PathValue("id") && v.Reason == "" && v.Key != "" {
-			if d != "desktop" && d != v.Platform {
+			if d != "desktop" && d != v.Platform && r.URL.Query().Get("platform") != v.Platform {
 				http.Redirect(w, r, "/history", 302)
 				return
 			}
