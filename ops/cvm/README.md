@@ -36,7 +36,7 @@ bash website-installer/ops/cvm/install.sh https://www.example.com
 
 在 Actions → Deploy Website → Run workflow 中选择 main。默认先运行前端构建、Go 测试和临时 Compose 演练，全部通过后才用 SSH 请求发布。勾选 verify_only 只执行演练。普通 push 不会发布。
 
-Git 仓库位于 /software/bearlist/website/src，上级目录是部署目录。服务器在源码目录中使用 Git 默认协议拉取 main，失败时第二次使用 HTTP/1.1，第三次再用默认协议。已有仓库执行 `git pull --ff-only --no-rebase --no-tags --no-recurse-submodules --quiet origin main`。拉取后核对 HEAD 和 FETCH_HEAD，确认两者都与工作流的提交一致。若 main 已前进，源码可能已更新。更新失败、提交号不符或工作区有变动时，脚本在构建前退出，旧站照常运行。部署日志按顺序记录 git pull、verified source 和 building。确认工作区与目标提交一致后，再执行 `docker compose build website`。如果两者不一致，重新在最新 main 运行。构建使用 Docker 默认网络和 BuildKit 缓存，Node 堆与 Go 运行时设有内存预算，非整个容器的硬性资源限制。构建中旧站保持运行。构建成功后短暂停站，备份数据，再执行 `up -d --no-build --wait`。相同提交重复发布会复用当前镜像。不会推送镜像到外部仓库。
+Git 仓库位于 /software/bearlist/website/src，上级目录是部署目录。服务器在源码目录中更新 main。已有仓库执行 `git pull --ff-only --no-rebase --no-tags --no-recurse-submodules --quiet origin main`。拉取后核对 HEAD 和 FETCH_HEAD，确认两者都与工作流的提交一致。若 main 已前进，源码可能已更新。更新失败、提交号不符或工作区有变动时，脚本在构建前退出，旧站照常运行。部署日志按顺序记录 git pull、verified source 和 building。确认工作区与目标提交一致后，再执行 `docker compose build website`。如果两者不一致，重新在最新 main 运行。构建使用 Docker 默认网络和 BuildKit 缓存，Node 堆与 Go 运行时设有内存预算，非整个容器的硬性资源限制。构建中旧站保持运行。构建成功后短暂停站，备份数据，再执行 `up -d --no-build --wait`。相同提交重复发布会复用当前镜像。不会推送镜像到外部仓库。
 
 运行时仅加入外部网络 npm_default。Nginx Proxy Manager 的 Proxy Host 选择 http，目标 `bearlist-website`，端口 `8080`，为官网域名启用 HTTPS。无需宿主机映射端口。不要给部署使用的 SSH 密钥开放交互式 shell；Runner 出口地址可能变化。代理需允许安装包上传并保留 Host、Origin、路径。建议限制 /admin 和 /api/admin 访问来源。首次登录 /admin 后配置 COS，参见[官网部署说明](../../deploy/部署说明.md)。官网与 Cloud 分开管理。
 
@@ -53,5 +53,11 @@ curl -fsS https://www.example.com/healthz
 如出现 `cmp` 配置不同的提示，先核对并重装服务器端脚本和模板。GitHub 只校验本机容器健康，域名、证书、代理与 COS 仍需分别验证。
 
 新容器启动或健康检查失败时自动尝试恢复旧镜像。首次部署没有上一版。有两次不同版本成功部署后，root 可用 `/software/bearlist/scripts/website-receive --rollback` 切回上一个镜像。回滚不会自动还原数据库或分支。涉及不兼容数据迁移时，应先停止写入并单独验证备份恢复。保留当前及上一版镜像，构建缓存由 Docker 管理，不会执行全局清理。
+
+## GitHub 入口选择和重试
+
+每次部署前，接收脚本用 curl 并行访问系统 DNS 和三个 GitHub 备用地址，验证公开客户端仓库的 Git HTTPS 响应。探测不使用账号令牌，最多等待 6 秒。按响应时间排序并去重，只对本次 Git 命令设置解析地址。域名始终是 github.com，验证 TLS 证书，禁止跟随重定向。无需修改 hosts 或设置固定 IP。
+
+首次克隆和快进拉取最多尝试三次。失败后依次等待 3 秒、6 秒，再换用下一入口。第二次使用 HTTP/1.1，其他尝试使用默认协议。已测入口用完时重新探测。没有可用探测结果、缺少 curl 或 Git 不支持 http.curloptResolve 时使用系统 DNS。建议使用 Ubuntu 自带的 Git 2.43 或更高版本并安装 curl。单次 Git 操作限时 120 秒，持续 45 秒低于 512 字节/秒时会中止。日志中的 route 表示该次选择的入口。所有尝试失败或提交号不符时不进入构建，当前容器继续运行。
 
 实际执行的接收脚本是 `/software/bearlist/scripts/website-receive`。更新 src 不会替换这份副本。更新接收脚本后，请先核对安装文件摘要，并确认部署日志含有 `git pull 1/3`。

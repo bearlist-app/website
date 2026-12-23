@@ -15,25 +15,66 @@ exec 2>>"$log"
 echo "=== $(date -u +%FT%TZ) website deployment ===" >&2
 valid() { [[ $1 =~ ^[a-f0-9]{40}$ ]]; }
 fail() { echo "Website: $1" >&2; exit 1; }
+# Probe a public Git endpoint without credentials. Keep DNS and TLS tied to github.com.
+probe_github() {
+  local route=$1 result elapsed peer
+  local -a resolve=()
+  if [[ $route != dns ]]; then resolve=(--resolve "github.com:443:$route"); fi
+  result=$(curl -q -fs --proto '=https' --connect-timeout 3 --max-time 6 \
+    "${resolve[@]}" -H 'Git-Protocol: version=2' -o /dev/null \
+    -w '%{response_code} %{content_type} %{time_total} %{remote_ip}' \
+    'https://github.com/bearlist-app/app.git/info/refs?service=git-upload-pack') || return 0
+  if [[ $result =~ ^200\ application/x-git-upload-pack-advertisement\ ([0-9]+\.[0-9]+)\ ([0-9a-fA-F:.]+)$ ]]; then
+    elapsed=${BASH_REMATCH[1]}
+    peer=${BASH_REMATCH[2]}
+    printf '%s %s %s\n' "$elapsed" "$peer" "$route"
+  fi
+}
+github_routes() {
+  local route
+  # A missing probe tool or an older Git must not block normal DNS-based Git.
+  command -v curl >/dev/null && git help --config | grep -ixF http.curloptResolve >/dev/null || return 0
+  {
+    for route in dns 20.27.177.113 20.200.245.247 20.205.243.166; do
+      probe_github "$route" &
+    done
+    wait
+  } | LC_ALL=C sort -n | awk '!seen[$2]++ {print $3}'
+}
 sync_source() {
-  local attempt protocol
-  local -a options destination=()
+  local attempt protocol route
+  local -a routes options destination
+  routes=()
   for attempt in 1 2 3; do
-    options=()
+    # A previously unavailable route may have recovered since the last probe.
+    if (( ! ${#routes[@]} )); then
+      mapfile -t routes < <(github_routes)
+      if (( ! ${#routes[@]} )); then
+        echo "Website: no usable probe; using Git via DNS" >&2
+        routes=(dns)
+      fi
+    fi
+    route=${routes[0]}
+    routes=("${routes[@]:1}")
+    # Reset inherited pins for this invocation only, including old manual overrides.
+    options=(-c http.curloptResolve= -c http.sslVerify=true -c http.followRedirects=false
+             -c core.hooksPath=/dev/null -c http.lowSpeedLimit=512 -c http.lowSpeedTime=45)
+    if [[ $route != dns ]]; then options+=(-c "http.curloptResolve=github.com:443:$route"); fi
     protocol=default
     if (( attempt == 2 )); then
-      options=(-c http.version=HTTP/1.1)
       protocol=HTTP/1.1
+      options+=(-c http.version=HTTP/1.1)
     fi
-    # Each clone gets a fresh destination, even if the last one timed out.
+    destination=()
     if [[ $1 == clone ]]; then destination=("$stage/$attempt"); fi
-    echo "Website: git $1 $attempt/3 ($protocol) for $target" >&2
-    if timeout -k 10s 240s git "${options[@]}" -c core.hooksPath=/dev/null -c http.lowSpeedLimit=512 -c http.lowSpeedTime=45 \
-      "$@" "${destination[@]}"; then
+    echo "Website: git $1 $attempt/3 ($protocol, route=$route) for $target" >&2
+    if timeout -k 10s 120s git "${options[@]}" "$@" "${destination[@]}"; then
       if [[ $1 == clone ]]; then checkout=$stage/$attempt; fi
       return 0
+    else
+      echo "Website: git $1 failed (exit=$?, route=$route)" >&2
     fi
-    if (( attempt < 3 )); then sleep "$((attempt * 5))"; fi
+    if (( attempt < 3 )); then sleep "$((attempt * 3))"; fi
   done
   fail "source update failed; build not started"
 }
