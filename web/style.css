@@ -694,6 +694,30 @@ textarea {
 .admin .cos-help {
   margin: 0.35em 0 1.4em;
 }
+.admin .cdn-setting {
+  margin: 1.35em 0;
+  border-top: 1px solid #dce4f2;
+  padding-top: 1.25em;
+}
+.admin .cdn-setting label,
+.admin .cdn-setting a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+}
+.admin .cdn-setting label span {
+  color: #586982;
+  font-weight: 400;
+  font-size: 0.85em;
+}
+.admin .cdn-setting small {
+  margin-top: 0.5em;
+  line-height: 1.65;
+}
+.admin .cdn-setting a {
+  color: #3153cf;
+  margin-top: 0.8em;
+}
 .admin .btn {
   padding: 0.56em 1.12em;
 }

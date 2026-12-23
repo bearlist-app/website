@@ -60,7 +60,7 @@ type Log struct {
 	Event string
 }
 type Admin struct {
-	Storage      Storage
+	Storage      storageSettings
 	SecretIdHint string
 	Enabled      bool
 	Plan         Plan
@@ -96,10 +96,15 @@ func (a *App) set(event string, pairs ...any) {
 	}
 	must(tx.Commit())
 }
-func (a *App) storage() (s Storage) { a.get("storage", &s); return a.access(s) }
-func (a *App) tokens() (t []Token)  { a.get("tokens", &t); return }
+func (a *App) storageSettings() (s storageSettings) {
+	a.get("storage", &s)
+	s.Storage = a.access(s.Storage)
+	return s
+}
+func (a *App) storage() Storage    { return a.storageSettings().Storage }
+func (a *App) tokens() (t []Token) { a.get("tokens", &t); return }
 func (a *App) state() Admin {
-	s := Admin{Storage: a.storage(), Plan: a.plan(), History: a.catalog(), Tokens: a.tokens(), URL: a.base + "/api/releases"}
+	s := Admin{Storage: a.storageSettings(), Plan: a.plan(), History: a.catalog(), Tokens: a.tokens(), URL: a.base + "/api/releases"}
 	s.Enabled = s.Storage.Bucket != ""
 	if s.Storage.Mode == "managed" {
 		if k, err := s.Storage.keys(); err == nil && len(k.SecretID) >= 8 {
@@ -107,7 +112,7 @@ func (a *App) state() Admin {
 		}
 	}
 	if !s.Enabled {
-		s.Storage = Storage{Region: "ap-guangzhou", Mode: "managed", Prefix: "releases/"}
+		s.Storage.Storage = Storage{Region: "ap-guangzhou", Mode: "managed", Prefix: "releases/"}
 	}
 	a.get("backups", &s.Backups)
 	for i := range s.Tokens {
@@ -215,7 +220,7 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) (any, error) {
 	case "release-prepare", "release-upload", "release-commit":
 		return a.releaseAction(r, strings.TrimPrefix(act, "release-"), Token{ID: adminUploadOwner, Name: "官网后台", Scope: "*", Publish: false})
 	case "test", "enable":
-		return true, a.configureStorage(r, act == "enable")
+		return a.configureStorage(r, act == "enable")
 	case "token":
 		var t Token
 		if decode(r, &t) != nil || len(t.Name) < 1 || len(t.Name) > 60 || t.Expires <= time.Now().Unix() || (t.Scope != "*" && !pub.Target.MatchString(t.Scope)) {

@@ -378,6 +378,11 @@ func (a *App) download(w http.ResponseWriter, r *http.Request) {
 				http.Redirect(w, r, "/history", 302)
 				return
 			}
+			w.Header().Set("Cache-Control", "private, no-store")
+			if link := a.storageSettings().cdnURL(v); link != "" {
+				http.Redirect(w, r, link, http.StatusFound)
+				return
+			}
 			u, e := a.access(v.Storage).sign("GET", v.Key)
 			if e != nil {
 				http.Error(w, "存储不可用", 503)
