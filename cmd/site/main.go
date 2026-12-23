@@ -239,7 +239,7 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) (any, error) {
 		}
 	case "plan":
 		return true, a.savePlan(r)
-	case "publish", "withdraw", "edit":
+	case "publish", "reject", "withdraw", "edit":
 		return a.moderate(act, r)
 	}
 	return nil, bad

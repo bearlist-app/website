@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 type Record struct {
@@ -26,9 +27,11 @@ type Record struct {
 }
 type Task struct {
 	pub.Job
-	Owner   string
-	Storage Storage
-	Created int64
+	Owner           string
+	Storage         Storage
+	Created         int64
+	RejectedAt      int64
+	RejectionReason string
 }
 
 func (a *App) catalog() (rs []Record) { a.get("catalog", &rs); return }
@@ -92,7 +95,11 @@ func (a *App) releaseAction(r *http.Request, action string, t Token) (any, error
 			seen[i.Platform] = true
 		}
 		id := pub.Hash([]byte(t.ID + enc(list)))
-		if a.get("task:"+id, &task) && (task.State == "published" || task.State == "draft") {
+		a.get("task:"+id, &task)
+		if task.State == "rejected" {
+			return nil, errors.New("这批草稿已被拒绝，请修改安装包或更新说明后重新提交")
+		}
+		if task.State == "published" || task.State == "draft" {
 			for _, r := range a.catalog() {
 				for _, f := range task.Files {
 					if r.Platform == f.Item.Platform && r.Version == f.Item.Version && r.Reason != "" {
@@ -276,10 +283,20 @@ func (a *App) moderate(act string, r *http.Request) (any, error) {
 	if decode(r, &p) != nil {
 		return nil, bad
 	}
-	if act == "publish" {
+	if act == "publish" || act == "reject" {
 		var t Task
-		if !a.get("task:"+p.ID, &t) || t.State != "draft" {
-			return nil, bad
+		if !a.get("task:"+p.ID, &t) || t.State != "draft" || len(t.Files) == 0 {
+			return nil, errors.New("草稿不存在或已处理，请刷新后查看")
+		}
+		if act == "reject" {
+			reason := strings.TrimSpace(p.Reason)
+			if reason == "" || utf8.RuneCountInString(reason) > 500 {
+				return nil, errors.New("拒绝原因需填写 1 到 500 个字符")
+			}
+			// Keep the reason out of pub.Job, which is also returned to CLI callers.
+			t.State, t.RejectionReason, t.RejectedAt = "rejected", reason, time.Now().Unix()
+			a.set("管理员拒绝草稿 v"+t.Files[0].Item.Version+" · "+t.ID, "task:"+t.ID, t)
+			return true, nil
 		}
 		for _, f := range t.Files {
 			if f.Item.Version != t.Files[0].Item.Version {

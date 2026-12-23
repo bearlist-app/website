@@ -12,7 +12,8 @@ import {
   RefreshCw,
   CheckCircle,
 } from "lucide-react";
-import ReleaseUpload, { platformLabel } from "./ReleaseUpload";
+import VersionReview, { type Job } from "./VersionReview";
+import ReleaseUpload from "./ReleaseUpload";
 import type { Row } from "./main";
 const sections = ["版本管理", "对象存储", "数据备份", "发布令牌", "操作日志"];
 const platforms = [
@@ -62,12 +63,7 @@ type State = {
     Expires: number;
     Publish: boolean;
   }[];
-  Jobs: {
-    ID: string;
-    State: string;
-    Error: string;
-    Files: { Item: Row }[];
-  }[];
+  Jobs: Job[];
   Backups: Snapshot[];
   Logs: { Event: string; At: number }[];
   History: Row[];
@@ -82,12 +78,6 @@ function next(p: Plan) {
     d.setUTCDate(d.getUTCDate() + ((p.Weekday + 7 - d.getUTCDay()) % 7));
   return time(+d / 1000 - 28800);
 }
-const states: Record<string, string> = {
-  draft: "草稿",
-  failed: "失败",
-  published: "已发布",
-  uploading: "待校验",
-};
 export default function Admin() {
   const [s, set] = useState<State | null>(null),
     [uploading, showUpload] = useState(false),
@@ -295,7 +285,7 @@ export default function Admin() {
             <>
               {!uploading && (
                 <div className="split">
-                  <p>管理各平台版本、功能清单和发布任务。</p>
+                  <p>按平台查看更新内容，按版本整批审核草稿。</p>
                   <button
                     className="btn"
                     disabled={!s.Enabled}
@@ -322,7 +312,7 @@ export default function Admin() {
                     run(
                       "state",
                       {},
-                      "草稿已保存，请在发布任务中核对版本和功能后确认发布。",
+                      "草稿已保存，请在待审核草稿中核对各平台内容。",
                     );
                   }}
                   onCancel={() => showUpload(false)}
@@ -401,104 +391,21 @@ export default function Admin() {
                   </button>
                 </form>
               )}
-              {!history.length && (
-                <p className="notice">
-                  暂无已发布版本。可在此上传新版本，或通过官网 CLI 提交草稿。
-                </p>
-              )}
-              {history.map((r) => (
-                <div className="line" key={r.ID}>
-                  <div>
-                    <b>
-                      v{r.Version} · {platformLabel(r.Platform)}
-                    </b>
-                    <small>
-                      {r.Title}　
-                      {r.Reason ? "已撤回 · " + r.Reason : time(r.At)}
-                    </small>
-                  </div>
-                  <a target="_blank" href={"/history?id=" + r.ID}>
-                    查看
-                  </a>
-                  <button
-                    onClick={() => {
-                      showUpload(false);
-                      select(r);
-                    }}
-                  >
-                    编辑说明
-                  </button>
-                  {!r.Reason && (
-                    <button
-                      onClick={() => {
-                        const Reason = prompt(
-                          "确认撤回 " +
-                            r.Platform +
-                            " " +
-                            r.Version +
-                            "？请输入原因",
-                        );
-                        if (Reason)
-                          run("withdraw", { ID: r.ID, Reason }, "已撤回");
-                      }}
-                    >
-                      撤回
-                    </button>
-                  )}
-                </div>
-              ))}
-              <h2>发布任务</h2>
-              {(s.Jobs || []).map((j) => (
-                <details key={j.ID}>
-                  <summary>
-                    {states[j.State]}　v{j.Files[0].Item.Version}　
-                    {j.Files.map((f) => platformLabel(f.Item.Platform)).join(
-                      "、",
-                    )}
-                  </summary>
-                  <small>
-                    {j.ID} {j.Error}
-                  </small>
-                  {j.Files.map(({ Item: r }) => (
-                    <p key={r.Platform}>
-                      <b>
-                        {platformLabel(r.Platform)} · v{r.Version} · 构建{" "}
-                        {r.Build}
-                      </b>
-                      　{r.Title}
-                      <br />
-                      本次更新 · {r.Changes.join("、")}
-                      <br />
-                      功能 · {r.Features.join("、")}
-                      <br />
-                      {r.Compatibility && (
-                        <>
-                          兼容性 · {r.Compatibility}
-                          <br />
-                        </>
-                      )}
-                      {r.Name} {r.Hash}
-                    </p>
-                  ))}
-                  {j.State === "draft" && (
-                    <button
-                      className="btn"
-                      onClick={() =>
-                        confirm(
-                          "确认一次发布 v" +
-                            j.Files[0].Item.Version +
-                            " 的全部平台？\n" +
-                            j.Files.map((f) =>
-                              platformLabel(f.Item.Platform),
-                            ).join("、"),
-                        ) && run("publish", { ID: j.ID }, "整批发布成功")
-                      }
-                    >
-                      确认发布全部平台（{j.Files.length}）
-                    </button>
-                  )}
-                </details>
-              ))}
+              <VersionReview
+                history={history}
+                jobs={s.Jobs || []}
+                time={time}
+                run={run}
+                edit={(row) => {
+                  showUpload(false);
+                  select(row);
+                  requestAnimationFrame(() =>
+                    document
+                      .querySelector<HTMLInputElement>(".editor input")
+                      ?.focus(),
+                  );
+                }}
+              />
             </>
           )}
           {page === 1 && (
