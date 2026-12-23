@@ -20,17 +20,41 @@ commit() {
 }
 first=$(commit first)
 git clone -q "$remote" "$site/src"
+git -C "$site/src" config http.curloptResolve github.com:443:192.0.2.2
 echo updated > "$remote/version"
 second=$(commit second)
 sed -e 's|^base=/software/bearlist$|base=$fixture|' -e 's|^repo=https:.*|repo=$remote|' \
     -e 's|^export PATH=.*|export PATH="$fixture/bin:$PATH"|' ops/cvm/website-receive > "$tmp/receiver"
 grep -Fxq 'base=$fixture' "$tmp/receiver"
 grep -Fxq 'repo=$remote' "$tmp/receiver"
+# No outbound traffic. Deliberately rank the published endpoints out of declaration order.
+cat > "$tmp/bin/curl" <<'SH'
+#!/bin/bash
+set -eu
+[[ -z ${CLOUD_READ_TOKEN:-} && " $* " != *fixture_credential* && " $* " != *Authorization* ]] || exit 1
+[[ $1 == -q && "$*" == *'--max-time 6'* && "${!#}" == https://github.com/bearlist-app/app.git/info/refs* ]]
+if [[ -f $fixture/offline ]]; then exit 28; fi
+if [[ -f $fixture/recover && ! -s $fixture/routes ]]; then exit 28; fi
+case "$*" in
+  *20.205.243.166*) echo '200 text/html 0.001 20.205.243.166'; exit ;;
+  *20.27.177.113*) value="0.210 20.27.177.113" ;;
+  *20.200.245.247*) value="0.020 20.200.245.247" ;;
+  *) value="0.540 192.0.2.1" ;;
+esac
+echo "200 application/x-git-upload-pack-advertisement $value"
+SH
 cat > "$tmp/bin/timeout" <<'SH'
 #!/bin/bash
 set -eu
 [[ $PWD == "$fixture/website/src" && " $* " == *" pull --ff-only "* && " $* " == *" origin main " ]]
 echo pull >> "$fixture/order"
+[[ " $* " == *' http.curloptResolve= '* && " $* " == *' http.sslVerify=true '* && " $* " == *' http.followRedirects=false '* ]]
+case " $* " in
+  *' http.curloptResolve=github.com:443:20.200.245.247 '*) echo fast ;;
+  *' http.curloptResolve=github.com:443:20.27.177.113 '*) echo next ;;
+  *' http.curloptResolve=github.com:'*) echo unexpected ;;
+  *) echo dns ;;
+esac >> "$fixture/routes"
 if [[ $fail_pull == yes ]]; then exit 124; fi
 while [[ $1 != git ]]; do shift; done
 exec "$@"
@@ -52,13 +76,22 @@ SH
 for tool in sleep flock; do printf '#!/bin/bash\nexit 0\n' > "$tmp/bin/$tool"; done
 chmod +x "$tmp/bin/"*
 reject() {
+  : > "$tmp/routes"
   : > "$tmp/order"
   if fail_pull=$2 bash "$tmp/receiver" <<< "$1"; then echo 'Expected failure'; exit 1; fi
 }
 reject "$second" yes
+[[ $(cat "$tmp/routes") == $'fast\nnext\ndns' ]]
 [[ $(cat "$tmp/order") == $'pull\npull\npull' && $(git -C "$site/src" rev-parse HEAD) == "$first" ]]
+touch "$tmp/recover"
+reject "$second" yes
+[[ $(cat "$tmp/routes") == $'dns\nfast\nnext' ]]
+rm "$tmp/recover"
 reject "$second" no
 [[ $(cat "$tmp/order") == "pull"$'\n'"build $second" ]]
+touch "$tmp/offline"
 reject "$first" no
+[[ $(cat "$tmp/routes") == dns ]]
 [[ $(cat "$tmp/order") == pull ]]
-echo 'PASS: failed pull blocks build, failed build blocks activation, stale SHA rejected'
+[[ $(git -C "$site/src" config --get http.curloptResolve) == github.com:443:192.0.2.2 ]]
+echo 'PASS: automatic route selection, HTTP/1.1 retry, DNS fallback, failed pull blocks build, failed build blocks activation, stale SHA rejected'

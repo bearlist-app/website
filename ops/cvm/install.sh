@@ -5,6 +5,7 @@ umask 077
 cd "$(dirname "$0")"
 [[ $EUID == 0 && $(uname -m) == x86_64 ]] || { echo 'Requires root on Linux amd64'; exit 1; }
 [[ ${1:-} =~ ^https://[a-zA-Z0-9.-]+(:[0-9]+)?$ ]] || { echo 'Usage: bash install.sh https://your.website.domain'; exit 1; }
+command -v curl >/dev/null || echo 'Install curl to enable automatic GitHub endpoint selection' >&2
 for tool in git docker openssl visudo flock runuser python3 timeout; do command -v "$tool" >/dev/null || { echo "Missing $tool"; exit 1; }; done
 id deploy >/dev/null
 docker compose version
