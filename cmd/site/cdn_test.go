@@ -117,11 +117,25 @@ func TestCDNSettingsAndDownload(t *testing.T) {
 		if get(link).Header().Get("Location") != "https://"+host+"/"+desktop.Key {
 			t.Fatal(platform)
 		}
+		manifest := "/updates/" + platform + ".json"
+		for _, domain := range []string{"", "new.example.org", host} {
+			settings.CDNDomain = domain
+			post("enable", settings, 200)
+			r := get(manifest)
+			if r.Code != 200 || r.Body.String() != enc(desktop.Signed) || r.Header().Get("X-BearList-Update-URL") != settings.cdnURL(desktop) {
+				t.Fatalf("incorrect update metadata for %s with %q", platform, domain)
+			}
+		}
 		if err := origin.put(desktop.Key, bytes.NewReader([]byte("binary"))); err != nil {
 			t.Fatal(err)
 		}
 		if u := get("/updates/" + desktop.Name); u.Code != 200 || u.Body.String() != "binary" {
 			t.Fatal("updater must not redirect")
+		}
+		desktop.Reason = "withdrawn"
+		a.set("", "catalog", []Record{desktop})
+		if u := get(manifest); u.Code != 404 || u.Header().Get("X-BearList-Update-URL") != "" {
+			t.Fatal("withdrawn update advertised")
 		}
 	}
 	a.set("", "catalog", []Record{rec})

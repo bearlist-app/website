@@ -199,7 +199,7 @@ export default function Admin() {
           }}
         >
           <img src="/logo.png" />
-          <h2>小熊清单官网后台</h2>
+          <h2>小熊日程官网后台</h2>
           <label>
             管理员密码
             <input
@@ -225,7 +225,7 @@ export default function Admin() {
         <a className="brand" href="/">
           <img src="/logo.png" />
           <div>
-            小熊清单<small>官网后台</small>
+            小熊日程<small>官网后台</small>
           </div>
         </a>
         {sections.map((t, i) => {
@@ -572,7 +572,7 @@ export default function Admin() {
                   }
                 />
                 <small id="cdn-hint">
-                  仅用于官网下载安装包。请先配置 HTTPS 和 CDN 回源，保留完整文件路径。留空使用 COS 短期签名链接。
+                  用于官网下载和桌面端自动更新。请配置 HTTPS 和 CDN 回源，保留完整文件路径。留空恢复原下载方式。
                 </small>
                 {domain && (
                   <small>
