@@ -1,4 +1,4 @@
-# 小熊清单发布工具 1.0.0
+# 小熊日程发布工具 1.0.0
 
 选择运行构建任务的操作系统和架构目录。Windows x64 用 windows-amd64/bearlist.exe，Linux 用 linux-amd64 或 linux-arm64，macOS 用 darwin-amd64 或 darwin-arm64。Unix 若缺执行权限，先执行 chmod +x 对应文件。以下假设已将程序加入 PATH。命令里的目标平台表示要发布的安装包，和当前执行 CLI 的系统无关。
 

@@ -113,7 +113,7 @@ function Brand() {
   return (
     <a className="brand" href="/">
       <img src="/logo.png" alt="" />
-      小熊清单
+      小熊日程
     </a>
   );
 }
@@ -235,7 +235,7 @@ function Preview() {
       {!mobile && (
         <div className="bar">
           <img src="/logo.png" />
-          小熊清单<span>─　□　╳</span>
+          小熊日程<span>─　□　╳</span>
         </div>
       )}
       <div className="app">
@@ -315,7 +315,7 @@ function Home({ rows }: { rows: Row[] }) {
               {!mobile && (
                 <>
                   <br />
-                  小熊清单陪你安排每一天。
+                  小熊日程陪你安排每一天。
                 </>
               )}
             </p>
@@ -432,11 +432,11 @@ function DownloadIcon({ os }: { os: string }) {
 }
 const guide: Record<string, string> = {
   windows:
-    "更新前，请右键单击系统托盘中的小熊清单图标，选择「退出」，再运行 MSI 安装包。",
+    "更新前，请右键单击系统托盘中的小熊日程图标，选择「退出」，再运行 MSI 安装包。",
   darwin:
-    "退出小熊清单，打开 PKG 文件，按提示完成安装。请确认 Mac 的芯片类型与安装包一致。",
+    "退出小熊日程，打开 PKG 文件，按提示完成安装。请确认 Mac 的芯片类型与安装包一致。",
   linux:
-    "退出小熊清单，用系统的软件安装器打开 DEB 文件。请确认架构与系统匹配。",
+    "退出小熊日程，用系统的软件安装器打开 DEB 文件。请确认架构与系统匹配。",
   android: "请在安卓手机上打开下载的 APK 文件，按系统提示完成安装。",
 };
 const descriptions: Record<string, string> = {
@@ -521,7 +521,7 @@ function Downloads({ rows }: { rows: Row[] }) {
   return (
     <main className="download-center">
       <div className="dl-top">
-        <h1>下载小熊清单</h1>
+        <h1>下载小熊日程</h1>
         <a href="/history">
           <HistoryIcon />
           版本历史
@@ -538,7 +538,7 @@ function Downloads({ rows }: { rows: Row[] }) {
           <span className={"dl-icon " + os}>
             <DownloadIcon os={os} />
           </span>
-          {os ? names[os] + " 版" : "小熊清单"}
+          {os ? names[os] + " 版" : "小熊日程"}
         </h2>
         <p>
           {first
@@ -807,7 +807,7 @@ function Website() {
           客户端隐私说明
         </a>
         <small>
-          小熊清单计划申请 SignPath Foundation 免费代码签名。Windows
+          小熊日程计划申请 SignPath Foundation 免费代码签名。Windows
           安装包的签名状态请以文件属性为准。
         </small>
       </footer>

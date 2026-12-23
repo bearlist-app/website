@@ -402,6 +402,10 @@ func (a *App) update(w http.ResponseWriter, r *http.Request) {
 		}
 		if n == v.Platform+".json" {
 			w.Header().Set("Content-Type", "application/json")
+			// Keep the signed JSON and direct installer route unchanged for older clients.
+			if link := a.storageSettings().cdnURL(v); link != "" {
+				w.Header().Set("X-BearList-Update-URL", link)
+			}
 			fmt.Fprint(w, enc(v.Signed))
 			return
 		}
