@@ -253,7 +253,7 @@ export default function ReleaseUpload({
       </label>
       <small>
         桌面端请选择 MSI、MSIX、PKG 或 DEB 和对应的平台签名 JSON（如
-        windows-amd64.json）。正式签名的 MSIX 需另选 windows-amd64-msix.json。安卓请选择已签名 APK。可同时选择 clients.json
+        windows-amd64.json）。MSIX 无论是否有 Windows 签名，都需另选 windows-amd64-msix.json。安卓请选择已签名 APK。可同时选择 clients.json
         自动填写构建号。单包不超过 256 MiB。
       </small>
       {packages.map((f, i) => (

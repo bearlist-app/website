@@ -604,3 +604,20 @@
     justify-content: space-between;
   }
 }
+
+.dl-hero p.win-warning {
+  margin: 12px 0 0;
+  max-width: min(480px, 58%);
+  font-size: 13px;
+  line-height: 1.6;
+  color: #755016;
+}
+.dl-row .win-direct small {
+  margin: 0;
+  font-size: 12px;
+  color: #755016;
+}
+@media (max-width: 760px) {
+  .dl-hero p.win-warning { max-width: none; width: auto; }
+  .win-warning + .win-support { margin-top: 5px; }
+}
