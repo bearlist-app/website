@@ -403,34 +403,29 @@
   margin-top: 22px;
 }
 .win-links .dl-primary,
-.win-links .win-store {
+.win-links .win-direct,
+.win-links .win-pending {
   min-height: 54px;
   font-size: 16px;
   padding: 0 22px;
   border-radius: 12px;
   font-weight: 600;
 }
-.win-links .win-store {
+.win-links .win-direct {
   background: white;
-  border: 1px solid #cbd9fa;
-  color: #142448;
+  border: 1px solid #bbcdfb;
+  color: #304fda;
 }
-.win-links .win-store:hover {
+.win-links .win-direct:hover {
   border-color: var(--blue);
 }
-.win-store {
+.win-pending:disabled {
+  background: #f4f7fc;
+  color: #586986;
+  cursor: default;
   white-space: nowrap;
 }
-.win-store:disabled {
-  background: #f6f8ff !important;
-  color: #5b6c88 !important;
-}
-.win-store:disabled svg {
-  filter: grayscale(1);
-  opacity: 0.6;
-}
-.dl-row .win-store {
-  margin: 0;
+.dl-row .win-pending {
   font-size: 14px;
   min-height: 37px;
   border-radius: 9px;
@@ -440,8 +435,37 @@
   margin-top: 15px;
   font-size: 14px;
 }
-.win-support .hash code {
-  width: min(260px, 80vw);
+.win-store {
+  width: min(424px,100%);
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-weight: 600;
+  font-size: 14px;
+  border-top: 1px solid #cddaf4;
+  padding-top: 13px;
+  margin-top: 17px;
+}
+.win-store span {
+  font-weight: 400;
+  font-size: 13px;
+  color: #526280;
+}
+.win-store svg, .win-guide h4 svg {
+  width: 20px;
+  height: 20px;
+}
+.win-guide code {
+  display: block;
+  margin-top: 10px;
+  user-select: all;
+  font-size: 14px;
+}
+.mobile .dl-grid {
+  display: block;
+}
+.mobile .dl-group h3 {
+  display: none;
 }
 .win-guide {
   padding: 0;
@@ -509,11 +533,12 @@
 }
 @media (max-width: 1000px) {
   .win-links .dl-primary,
-  .win-links .win-store {
+  .win-links .win-direct,
+  .win-links .win-pending {
     padding: 0 14px;
     font-size: 15px;
   }
-  .dl-row .win-store {
+  .dl-row .win-pending {
     padding: 7px 8px;
   }
 }
@@ -522,7 +547,8 @@
     margin-top: 32px;
     gap: 10px;
   }
-  .win-links .win-store,
+  .win-links .win-direct,
+  .win-links .win-pending,
   .win-links .dl-primary {
     width: 100%;
     font-size: 16px;
@@ -536,7 +562,7 @@
   .win-support .hash code {
     width: min(245px, 75vw);
   }
-  .dl-row .win-store {
+  .dl-row .win-pending {
     font-size: 13px;
     min-height: 40px;
   }
@@ -548,22 +574,33 @@
   }
 }
 @media (max-width: 410px) {
-  .dl-row:has(.win-store) {
+  .dl-row:has(.win-direct, .win-pending) {
     gap: 7px;
   }
-  .dl-row .win-store {
+  .dl-row .win-pending {
     padding: 7px 6px;
     font-size: 12px;
   }
-  .dl-row .win-store svg {
+
+}
+@media (max-width: 345px) {
+  .dl-row:has(.win-direct, .win-pending) .dl-actions {
+    gap: 4px;
+  }
+  .dl-row:has(.win-direct, .win-pending) a svg {
     display: none;
   }
 }
-@media (max-width: 345px) {
-  .dl-row:has(.win-store) .dl-actions {
-    gap: 4px;
+
+@media (max-width: 760px) {
+  .win-store, .win-support {
+    justify-content: center;
+    gap: 12px;
   }
-  .dl-row:has(.win-store) a svg {
-    display: none;
+  .win-support button {
+    min-height: 36px;
+  }
+  .mobile .dl-hero .dl-links {
+    justify-content: space-between;
   }
 }

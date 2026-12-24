@@ -29,6 +29,7 @@ const states: Record<string, string> = {
 };
 const order = [
   "windows-amd64",
+  "windows-amd64-msix",
   "darwin-arm64",
   "darwin-amd64",
   "linux-amd64",

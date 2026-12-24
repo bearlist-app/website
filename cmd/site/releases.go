@@ -72,7 +72,7 @@ func (a *App) releaseAction(r *http.Request, action string, t Token) (any, error
 		return a.receiveChunk(r, t)
 	case "prepare":
 		var list []pub.Item
-		if decode(r, &list) != nil || len(list) == 0 || len(list) > 7 {
+		if decode(r, &list) != nil || len(list) == 0 || len(list) > 8 {
 			return nil, bad
 		}
 		seen := map[string]bool{}
@@ -193,6 +193,11 @@ func (a *App) storeFile(s Storage, f pub.Upload) (string, error) {
 	h, e := release.Hash(tmp.Name())
 	if e != nil || h != i.Hash {
 		return "", errors.New("安装包 SHA-256 不匹配")
+	}
+	if i.Platform == release.WindowsMSIX {
+		if err := release.CheckMSIX(tmp, i.Size, i.Version); err != nil {
+			return "", err
+		}
 	}
 	if i.Platform == "android" {
 		if e = verifyAPK(tmp.Name(), i); e != nil {
@@ -334,13 +339,16 @@ func (a *App) moderate(act string, r *http.Request) (any, error) {
 }
 func device(r *http.Request) string {
 	ua := strings.ToLower(r.UserAgent())
+	if strings.Contains(ua, "harmonyos") || strings.Contains(ua, "openharmony") {
+		return "mobile"
+	}
 	if strings.Contains(ua, "android") {
 		return "android"
 	}
 	if strings.Contains(ua, "iphone") || strings.Contains(ua, "ipad") || strings.Contains(ua, "ipod") || strings.Contains(ua, "macintosh") && strings.Contains(ua, "mobile") {
 		return "ios"
 	}
-	if r.Header.Get("Sec-CH-UA-Mobile") == "?1" {
+	if r.Header.Get("Sec-CH-UA-Mobile") == "?1" || strings.Contains(ua, "mobile") {
 		return "mobile"
 	}
 	return "desktop"
@@ -353,13 +361,16 @@ func (a *App) public(w http.ResponseWriter, r *http.Request) (any, error) {
 		d = q
 	}
 	out := []Record{}
-	// Only the download center opts into a cross-device list. Keep history device-specific.
+	// Desktop may also show phone downloads. Mobile clients never need desktop installers.
 	latest := q == "downloads"
 	// A scanned code identifies a published APK, even after a newer release.
 	pinned := latest && query.Has("apk")
 	seen := map[string]bool{}
 	for _, v := range a.catalog() {
 		if latest {
+			if d != "desktop" && !pub.Mobile(v.Platform) {
+				continue
+			}
 			if pinned && (v.Platform != "android" || v.ID != query.Get("apk")) {
 				continue
 			}
@@ -409,7 +420,8 @@ func (a *App) download(w http.ResponseWriter, r *http.Request) {
 func (a *App) update(w http.ResponseWriter, r *http.Request) {
 	n := r.PathValue("name")
 	for _, v := range a.catalog() {
-		if v.Signed == nil || v.Reason != "" {
+		// MSIX is for direct installation only. Keep all legacy update routes MSI-only on Windows.
+		if v.Signed == nil || v.Reason != "" || v.Platform == release.WindowsMSIX {
 			continue
 		}
 		if n == v.Platform+".json" {

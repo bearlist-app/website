@@ -20,6 +20,7 @@ import type { Row } from "./main";
 const sections = ["版本管理", "对象存储", "数据备份", "发布令牌", "操作日志"];
 const platforms = [
   "windows-amd64",
+  "windows-amd64-msix",
   "linux-amd64",
   "linux-arm64",
   "darwin-amd64",

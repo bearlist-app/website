@@ -12,7 +12,7 @@ import (
 
 const Key = "8b90QcvK0YFN0MySk86/B01bbq5u13vNlVq2ev9qeg0="
 
-var Target = regexp.MustCompile("^(windows-amd64|darwin-(amd64|arm64)|linux-(amd64|arm64)|android|ios)$")
+var Target = regexp.MustCompile("^(windows-amd64(-msix)?|darwin-(amd64|arm64)|linux-(amd64|arm64)|android|ios)$")
 
 type Notes struct {
 	Version              string
