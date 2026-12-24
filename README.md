@@ -4,6 +4,12 @@
 
 本仓库包含独立的 Go 模块、前端和桌面更新签名校验协议。官网的 SQLite 数据、管理员、COS 设置、令牌和更新路径与应用云服务独立。使用 [部署说明](deploy/部署说明.md) 与 [CLI 使用说明](CLI使用说明.md)。交付包中的程序已编译，部署时无需源码。
 
+## Android 扫码下载
+
+在电脑版「下载中心 → 手机端 → Android」点击「扫码下载」，用安卓手机扫码进入该版本的下载页。微信内请点右上角「···」，选择在浏览器打开，也可以复制页面链接到手机浏览器。
+
+二维码在浏览器本地生成，只包含官网页面地址和已发布安装包的 ID。新版发布后，旧二维码仍指向原版本。撤回该版本后，扫码页会提示安装包已失效。实际下载沿用官网配置的加速域名或 COS 临时签名地址。
+
 ## 后台上传新版本
 
 在「对象存储」启用存储后，进入「版本管理 → 上传新版本」。管理员使用登录会话上传，无需创建发布令牌。浏览器通过 HTTPS 访问官网，安装包只发给官网。
@@ -52,6 +58,7 @@ go test -count=1 ./...
 - QA_CLI 指向此次编译的本机 CLI。QA_NOTES 指向 examples/2.2.0.yaml。QA_LINUX 可指向含同目录签名清单的 2.2.0 Linux amd64 DEB。
 - QA_BROWSER 指向 test.cjs，QA_OUT 是独立截图目录。安装 Playwright 并提供可解析的 NODE_PATH，QA_CHANNEL 默认 msedge。
 - QA_CDN_BROWSER 指向 test-cdn.cjs 的绝对路径，配合 QA_OUT 和 Playwright 验证桌面及手机后台的加速域名设置。
+- QA_APK_BROWSER 指向 test-apk.cjs 的绝对路径，配合 QA_OUT 和 Playwright 验证扫码下载。测试会解码浏览器实际绘制的二维码，用本机模拟对象存储验证 APK 下载，并检查微信引导、复制链接及安装包失效页面。可设置 QA_WEBKIT 指向 WebKit 可执行文件。
 - 在 website 运行 go test -count=1 -v -cover ./...。生产环境请另外验证实际 COS 权限与外部域名，不能以模拟测试代替上线验收。
 
 ## 目录
