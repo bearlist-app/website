@@ -21,10 +21,11 @@ import (
 
 type Record struct {
 	pub.Item
-	ID, Reason string
-	At         int64
-	Storage    Storage
-	Key        string
+	UnsignedMSIX bool `json:",omitempty"`
+	ID, Reason   string
+	At           int64
+	Storage      Storage
+	Key          string
 }
 type Task struct {
 	pub.Job
@@ -195,7 +196,10 @@ func (a *App) storeFile(s Storage, f pub.Upload) (string, error) {
 		return "", errors.New("安装包 SHA-256 不匹配")
 	}
 	if i.Platform == release.WindowsMSIX {
-		if err := release.CheckMSIX(tmp, i.Size, i.Version); err != nil {
+		if i.Signed == nil {
+			return "", errors.New("MSIX 缺少官网发布清单")
+		}
+		if err := release.CheckMSIX(tmp, i.Size, i.Version, i.Signed.UnsignedMSIX); err != nil {
 			return "", err
 		}
 	}
@@ -382,6 +386,7 @@ func (a *App) public(w http.ResponseWriter, r *http.Request) (any, error) {
 		if latest || (d == "desktop" && !pub.Mobile(v.Platform)) || d == v.Platform || d == "mobile" && pub.Mobile(v.Platform) {
 			v.Key = ""
 			v.Storage = Storage{}
+			v.UnsignedMSIX = v.Platform == release.WindowsMSIX && v.Signed != nil && v.Signed.UnsignedMSIX
 			v.Signed = nil
 			out = append(out, v)
 		}

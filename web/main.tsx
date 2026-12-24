@@ -87,6 +87,8 @@ export type Row = {
   Compatibility: string;
   Reason: string;
   Store: string;
+  UnsignedMSIX?: boolean;
+  Signed?: { UnsignedMSIX?: boolean };
 };
 const platform = (r: Row) => r.Platform.split("-")[0];
 const arch = (r: Row) =>
@@ -406,7 +408,7 @@ function FileLink({
   return (
     <a className={primary ? "btn" : "filelink"} href={downloadLink(r)}>
       <Download />
-      {r.Store ? "前往 App Store" : primary ? "下载安装包" : "下载 " + fmt(r)}
+      {r.Store ? "前往 App Store" : primary ? "下载安装包" : "下载 " + fmt(r) + (r.UnsignedMSIX ? "（未签名）" : "")}
     </a>
   );
 }
@@ -468,7 +470,7 @@ function Downloads({ rows }: { rows: Row[] }) {
   const msi = windows.find((r) => r.Platform === "windows-amd64");
   const msix = windows.find((r) => r.Platform === "windows-amd64-msix" && (!msi || r.Version === msi.Version));
   const installer = (r?: Row) => r && ({
-    href: downloadLink(r), hash: r.Hash, size: size(r), compatibility: r.Compatibility,
+    href: downloadLink(r), hash: r.Hash, size: size(r), compatibility: r.Compatibility, unsigned: r.UnsignedMSIX,
   });
   const options = { msi: installer(msi), msix: installer(msix) };
   const packages = (target: string) =>

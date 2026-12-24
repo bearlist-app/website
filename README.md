@@ -8,6 +8,12 @@
 
 官网提供 MSI 和 MSIX 两种文件。Windows 旧客户端继续通过 `/updates/windows-amd64.json` 获取 MSI。MSIX 仅通过下载中心和历史版本页提供，不替换应用内更新。下载中心按 MSI 版本匹配 MSIX，缺包时显示「暂未提供」。商店入口独立显示「即将上架」，商品页可访问后再填写 `web/WindowsDownload.tsx` 的 `storeProductId`。手机只展示手机版本。
 
+### 未签名 MSIX
+
+未签名包与 MSI 使用相同的官网下载入口，点击直接下载。仅支持独立的 Windows 11 测试标识 `BearList.DirectPreview`，不能双击安装，也不接收 MSI 自动更新。普通用户建议选择 MSI。详见 [Microsoft 未签名包使用限制](https://learn.microsoft.com/windows/msix/package/unsigned-package)。
+
+发布机使用 `go run ./cmd/msix-manifest -unsigned -version $version -dir $packageDir -key $privateSeedPath`。该模式省去 Windows 代码签名，仍验证包结构、标识、版本和架构，并为文件摘要及未签名标记生成官网发布清单。与 MSI 同样提交草稿审核，未签名测试包和正式包不可覆盖同版本同目标。商店样包不能用于此流程。
+
 ### 发布 Windows 双安装包
 
 1. 在可信 Windows 构建机上准备正式签名的 `BearList-X.Y.Z-windows-amd64.msix`。包内版本为 `X.Y.Z.0`，架构为 x64。核对发行者及应用标识，不使用商店测试样包。

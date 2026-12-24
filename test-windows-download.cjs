@@ -86,6 +86,21 @@ async function run() {
     const [second] = await Promise.all([pc.waitForEvent("download"), msix.click()]);
     assert.equal(second.suggestedFilename(),"BearList-2.2.13-windows-amd64.msix");
     assert.equal(fs.readFileSync(await second.path(),"utf8"),"\x00sample-windows-amd64-msix");
+    const preview = await page(windows,1400,960,rows => rows.map(r =>
+      r.ID === TEST_MSIX ? {...r,UnsignedMSIX:true} : r));
+    assert.match(await preview.locator(".win-warning").innerText(),/未签名.*Windows 11/);
+    await shot(preview,"unsigned-msix");
+    for (const width of [320,390,768,1024,1400]) {
+      await preview.setViewportSize({width,height:850});
+      await fits(preview);
+    }
+    for(const selector of [".win-links", ".dl-row"]){
+      const [download] = await Promise.all([preview.waitForEvent("download"),preview.locator(selector+" .win-direct").click()]);
+      assert.equal(download.suggestedFilename(),"BearList-2.2.13-windows-amd64.msix");
+      assert.equal(fs.readFileSync(await download.path(),"utf8"),"\x00sample-windows-amd64-msix");
+      assert.equal(await preview.locator("dialog[open]").count(),0);
+    }
+    await preview.close();
     for (const remove of [true,false]) {
       const pending = await page(windows,1400,960,rows => rows.flatMap(r =>
         r.ID !== TEST_MSIX ? [r] : remove ? [] : [{...r,Version:"2.2.12"}]));

@@ -83,7 +83,7 @@ function Platforms({
               document.getElementById(tabId(next))?.focus();
             }}
           >
-            {platformLabel(r.Platform)}
+            {platformLabel(r.Platform)}{r.Signed?.UnsignedMSIX && "（未签名）"}
           </button>
         ))}
       </div>

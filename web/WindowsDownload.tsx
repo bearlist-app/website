@@ -21,7 +21,7 @@ function StoreIcon() {
   );
 }
 
-type Installer = { href: string; hash: string; size: string; compatibility: string };
+type Installer = { href: string; hash: string; size: string; compatibility: string; unsigned?: boolean };
 type Options = { msi?: Installer; msix?: Installer };
 
 export function WindowsLinks({ msi, msix, compact = false }: Options & { compact?: boolean }) {
@@ -31,8 +31,9 @@ export function WindowsLinks({ msi, msix, compact = false }: Options & { compact
       const style = kind === "MSI" ? "dl-primary" : "win-direct";
       return file ? (
         <a key={kind} href={file.href} className={style}
-          aria-label={compact ? "下载 Windows x64 " + kind : undefined}>
+          aria-label={compact ? "下载 Windows x64 " + kind + (file.unsigned ? " 未签名" : "") : undefined}>
           <Download />{compact ? kind : "下载 " + kind + " 安装包"}
+          {compact && file.unsigned && <small>未签名</small>}
         </a>
       ) : (
         <button key={kind} className="win-pending" disabled>
@@ -55,6 +56,9 @@ export function WindowsInstall({ msi, msix }: Options) {
       <div className="dl-links win-links">
         <WindowsLinks msi={msi} msix={msix} />
       </div>
+      {msix?.unsigned && (
+        <p className="win-warning">MSIX 未签名，仅供 Windows 11 测试，无法双击安装。日常使用请下载 MSI。</p>
+      )}
       <div className="dl-links win-support">
         <button aria-haspopup="dialog" onClick={() => open(false)}>
           <CircleHelp /> 安装方式怎么选？
@@ -79,7 +83,7 @@ export function WindowsInstall({ msi, msix }: Options) {
             return (
               <section key={kind}>
                 <h4>{kind === "MSI" ? <Download /> : <Package />}
-                  {kind} {checksums ? "· SHA-256" : "安装包"}
+                  {kind}{file?.unsigned && "（未签名）"} {checksums ? "· SHA-256" : "安装包"}
                 </h4>
                 {checksums ? (
                   file?.hash ? <code>{file.hash}</code> : <span>暂未提供</span>
@@ -87,7 +91,9 @@ export function WindowsInstall({ msi, msix }: Options) {
                   <>
                     <p>{kind === "MSI"
                       ? "已安装 MSI 版，建议继续用 MSI 更新。安装前请从系统托盘退出小熊日程。"
-                      : "直接下载 .msix 文件，无需打开微软商店。若系统无法验证发行者签名，请取消安装。"}</p>
+                      : file?.unsigned
+                        ? "未签名 MSIX 仅供 Windows 11 测试，需要管理员通过 PowerShell 安装。建议普通用户选择 MSI。"
+                        : "直接下载 .msix 文件，无需打开微软商店。若系统无法验证发行者签名，请取消安装。"}</p>
                     {file?.compatibility && <p>{file.compatibility}</p>}
                     {file ? <a href={file.href}>下载 {kind} · {file.size} <ArrowRight /></a> : <span>暂未提供</span>}
                   </>

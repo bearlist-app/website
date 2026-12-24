@@ -21,6 +21,7 @@ const MaxSize = 256 << 20
 type Manifest struct {
 	Version, Platform, SHA256 string
 	Signature                 []byte
+	UnsignedMSIX              bool `json:",omitempty"`
 }
 
 var version = regexp.MustCompile("^(0|[1-9][0-9]{0,5})[.](0|[1-9][0-9]{0,5})[.](0|[1-9][0-9]{0,5})$")
@@ -28,6 +29,9 @@ var platform = regexp.MustCompile("^(windows|linux|darwin)-(amd64|arm64)$")
 var digest = regexp.MustCompile("^[a-f0-9]{64}$")
 
 func (m Manifest) Filename() string {
+	if m.UnsignedMSIX && m.Platform != WindowsMSIX {
+		return ""
+	}
 	if m.Platform == WindowsMSIX && version.MatchString(m.Version) {
 		return "BearList-" + m.Version + "-windows-amd64.msix"
 	}
@@ -40,7 +44,11 @@ func (m Manifest) Filename() string {
 }
 
 func (m Manifest) message() []byte {
-	return []byte("BearList-v1\n" + m.Filename() + "\n" + m.SHA256)
+	message := "BearList-v1\n" + m.Filename() + "\n" + m.SHA256
+	if m.UnsignedMSIX {
+		message += "\nunsigned-msix"
+	}
+	return []byte(message)
 }
 
 func (m *Manifest) Sign(key ed25519.PrivateKey) error {

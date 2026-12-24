@@ -33,7 +33,11 @@ func msixFixture(t *testing.T, name, version, arch string, signed bool) []byte {
 		}
 		text := "fixture"
 		if part == "AppxManifest.xml" {
-			text = "<Package><Identity Name=\"" + name + "\" Publisher=\"CN=Fixture\" ProcessorArchitecture=\"" + arch + "\" Version=\"" + version + "\"/></Package>"
+			publisher := "CN=Fixture"
+			if name == "BearList.DirectPreview" {
+				publisher = release.UnsignedPublisher
+			}
+			text = "<Package><Identity Name=\"" + name + "\" Publisher=\"" + publisher + "\" ProcessorArchitecture=\"" + arch + "\" Version=\"" + version + "\"/></Package>"
 		}
 		if _, err = io.WriteString(w, text); err != nil {
 			t.Fatal(err)
@@ -46,6 +50,11 @@ func msixFixture(t *testing.T, name, version, arch string, signed bool) []byte {
 }
 
 func TestMSIXRelease(t *testing.T) {
+	t.Run("signed", func(t *testing.T) { testMSIXRelease(t, false) })
+	t.Run("unsigned", func(t *testing.T) { testMSIXRelease(t, true) })
+}
+
+func testMSIXRelease(t *testing.T, unsigned bool) {
 	const version = "2.2.13"
 	for _, bad := range [][]byte{
 		[]byte("MSI"),
@@ -54,8 +63,18 @@ func TestMSIXRelease(t *testing.T) {
 		msixFixture(t, "Example", "2.2.12.0", "x64", true),
 		msixFixture(t, "Example", "2.2.13.0", "arm64", true),
 	} {
-		if release.CheckMSIX(bytes.NewReader(bad), int64(len(bad)), version) == nil {
+		if release.CheckMSIX(bytes.NewReader(bad), int64(len(bad)), version, false) == nil {
 			t.Fatal("bad package accepted")
+		}
+	}
+	for _, bad := range [][]byte{
+		msixFixture(t, "Example", "2.2.13.0", "x64", false),
+		msixFixture(t, "BearList.StorePreview", "2.2.13.0", "x64", false),
+		msixFixture(t, "BearList.DirectPreview", "2.2.13.0", "x64", true),
+		msixFixture(t, "BearList.DirectPreview", "2.2.13.0", "arm64", false),
+	} {
+		if release.CheckMSIX(bytes.NewReader(bad), int64(len(bad)), version, true) == nil {
+			t.Fatal("invalid unsigned package accepted")
 		}
 	}
 	a, _, storage, template := cdnFixture(t)
@@ -68,14 +87,23 @@ func TestMSIXRelease(t *testing.T) {
 	for _, platform := range []string{"windows-amd64", release.WindowsMSIX} {
 		payload := []byte("legacy")
 		if platform == release.WindowsMSIX {
-			payload = msixFixture(t, "Example", "2.2.13.0", "x64", true)
+			if unsigned {
+				payload = msixFixture(t, "BearList.DirectPreview", "2.2.13.0", "x64", false)
+			} else {
+				payload = msixFixture(t, "Example", "2.2.13.0", "x64", true)
+			}
 		}
-		m := release.Manifest{Version: version, Platform: platform, SHA256: pub.Hash(payload)}
+		m := release.Manifest{Version: version, Platform: platform, SHA256: pub.Hash(payload), UnsignedMSIX: unsigned && platform == release.WindowsMSIX}
 		if err = m.Sign(sk); err != nil || !m.Verify(pk, platform) {
 			t.Fatal("sign manifest", err)
 		}
 		if platform == release.WindowsMSIX && (m.Verify(pk, "windows-amd64") || m.Filename() != "BearList-2.2.13-windows-amd64.msix") {
 			t.Fatal("wrong target")
+		}
+		altered := m
+		altered.UnsignedMSIX = !m.UnsignedMSIX
+		if altered.Verify(pk, platform) {
+			t.Fatal("unsigned status not bound to signature")
 		}
 		i := template.Item
 		i.Version, i.Platform, i.Name, i.Hash, i.Signed, i.Size = version, platform, m.Filename(), m.SHA256, &m, int64(len(payload))
@@ -123,6 +151,9 @@ func TestMSIXRelease(t *testing.T) {
 	get("/downloads/"+task.Files[1].ID, http.StatusFound)
 	if !strings.Contains(get("/api/catalog?device=downloads", 200), release.WindowsMSIX) {
 		t.Fatal("MSIX not listed")
+	}
+	if strings.Contains(get("/api/catalog?device=downloads", 200), "\"UnsignedMSIX\":true") != unsigned {
+		t.Fatal("wrong unsigned label")
 	}
 	get("/updates/windows-amd64-msix.json", 404)
 	get("/updates/"+task.Files[1].Item.Name, 404)

@@ -1,4 +1,4 @@
-// Command msix-manifest creates the detached release metadata for a signed MSIX.
+// Command msix-manifest creates the detached release metadata for a website MSIX.
 // Run only on a trusted Windows release machine with the Windows SDK installed.
 package main
 
@@ -26,8 +26,9 @@ func main() {
 	dir := flag.String("dir", ".", "安装包目录")
 	version := flag.String("version", "", "官网版本号")
 	key := flag.String("key", "", "现有更新签名种子文件路径")
+	unsigned := flag.Bool("unsigned", false, "独立的 Windows 11 未签名 MSIX，仍需官网发布清单签名")
 	flag.Parse()
-	m := release.Manifest{Platform: release.WindowsMSIX, Version: *version}
+	m := release.Manifest{Platform: release.WindowsMSIX, Version: *version, UnsignedMSIX: *unsigned}
 	if runtime.GOOS != "windows" || m.Filename() == "" || *key == "" {
 		log.Fatal("请在 Windows 上提供版本号、目录和更新签名种子文件路径")
 	}
@@ -39,11 +40,13 @@ func main() {
 	check(err)
 	st, err := f.Stat()
 	check(err)
-	check(release.CheckMSIX(f, st.Size(), *version))
+	check(release.CheckMSIX(f, st.Size(), *version, *unsigned))
 	check(f.Close())
-	verify := exec.Command("signtool.exe", "verify", "/pa", "/all", file)
-	verify.Stdout, verify.Stderr = os.Stdout, os.Stderr
-	check(verify.Run())
+	if !*unsigned {
+		verify := exec.Command("signtool.exe", "verify", "/pa", "/all", file)
+		verify.Stdout, verify.Stderr = os.Stdout, os.Stderr
+		check(verify.Run())
+	}
 	hash, err := release.Hash(file)
 	check(err)
 	if hash != m.SHA256 {
