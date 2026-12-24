@@ -97,7 +97,20 @@ reject "$first" no
 echo 'PASS: automatic route selection, HTTP/1.1 retry, DNS fallback, failed pull blocks build, failed build blocks activation, stale SHA rejected'
 
 # Run the SSH step with the receiver output captured above. No real key or network.
-sed -n '/^          set -euo pipefail$/,$p' .github/workflows/deploy-website.yml | sed 's/^          //' > "$tmp/job"
+workflow=.github/workflows/deploy-website.yml
+# Extract the exact inline steps. Each run block ends at the next YAML key.
+extract_step() {
+  awk -v marker="$1" '
+    index($0,marker) { found=1 }
+    found && /^        run: \|$/ { body=1; next }
+    body && /^          / { print substr($0,11); next }
+    body && NF { exit }
+  ' "$workflow" > "$tmp/$2"
+  test -s "$tmp/$2"
+}
+extract_step 'id: release' job
+extract_step 'name: Summarize CVM deployment' summary
+extract_step 'name: Summarize rehearsal' rehearsal
 mkdir "$tmp/mock"
 cat > "$tmp/mock/ssh" <<'SH'
 #!/bin/bash
@@ -113,10 +126,15 @@ if [[ $scenario == exhausted ]]; then exit 1; fi
 SH
 chmod +x "$tmp/mock/ssh"
 job() {
-  local rc=0
-  PATH="$tmp/mock:$PATH" scenario=$1 GITHUB_SHA=$second MODE=deploy \
+  local rc=0 result=success
+  local run="$tmp/$1-run"
+  mkdir "$run"
+  RUNNER_TEMP="$run" PATH="$tmp/mock:$PATH" scenario=$1 GITHUB_SHA=$second MODE=deploy \
     KEY=test KNOWN=test PORT=22 HOST=example.invalid LOGIN=test bash "$tmp/job" > "$tmp/$1.log" 2>&1 || rc=$?
-  if grep -Fq fixture_credential "$tmp/$1.log"; then exit 1; fi
+  if (( rc )); then result=failure; fi
+  RUNNER_TEMP="$run" GITHUB_SHA=$second RESULT=$result MODE=deploy \
+    GITHUB_STEP_SUMMARY="$tmp/$1.md" bash "$tmp/summary" || exit 1
+  if grep -Fq fixture_credential "$tmp/$1.log" "$tmp/$1.md"; then exit 1; fi
   return "$rc"
 }
 job success
@@ -130,3 +148,21 @@ grep -F '入口 20.27.177.113 · 协议 HTTP/1.1' "$tmp/exhausted.log"
 grep -F '失败 (exit=124) · 入口 dns · 重试 2 次' "$tmp/exhausted.log"
 if grep -q 'healthy on npm_default' "$tmp/exhausted.log"; then exit 1; fi
 echo 'PASS: filtered Actions output, elapsed time, retries, legacy receiver and SSH failure'
+
+grep -Fq '生产部署成功' "$tmp/success.md"
+grep -Eq '生产部署阶段耗时 [0-9]+ ms' "$tmp/success.md"
+grep -Eq '^\| 1 \| pull \| 20\.200\.245\.247 \| default \| 成功 \| 0 \| [0-9]+ ms \| [0-9]+ ms \|$' "$tmp/success.md"
+grep -Fq '未收到 CVM 选路记录' "$tmp/legacy.md"
+grep -Fq '生产部署失败' "$tmp/exhausted.md"
+grep -Fq '| 3 | pull | dns | default | 失败 (exit=124) | 2 |' "$tmp/exhausted.md"
+[[ $(grep -c '^| [123] |' "$tmp/exhausted.md") == 3 ]]
+# A successful fetch must not hide a subsequent activation or health-check failure.
+GITHUB_STEP_SUMMARY="$tmp/failed.md" RUNNER_TEMP="$tmp/success-run" MODE=deploy \
+  GITHUB_SHA=$second RESULT=failure bash "$tmp/summary"
+grep -Fq '生产部署失败' "$tmp/failed.md"
+grep -Fq '| 成功 |' "$tmp/failed.md"
+for result in success failure; do
+  GITHUB_STEP_SUMMARY="$tmp/$result-check.md" GITHUB_SHA=$second RESULT=$result bash "$tmp/rehearsal"
+  grep -Fq '未执行生产部署' "$tmp/$result-check.md"
+done
+echo 'PASS: Actions Summary, retry rows, deployment failure, missing records and rehearsal'
