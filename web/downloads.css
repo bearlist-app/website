@@ -398,3 +398,172 @@
     width: 23px;
   }
 }
+.win-links {
+  gap: 14px;
+  margin-top: 22px;
+}
+.win-links .dl-primary,
+.win-links .win-store {
+  min-height: 54px;
+  font-size: 16px;
+  padding: 0 22px;
+  border-radius: 12px;
+  font-weight: 600;
+}
+.win-links .win-store {
+  background: white;
+  border: 1px solid #cbd9fa;
+  color: #142448;
+}
+.win-links .win-store:hover {
+  border-color: var(--blue);
+}
+.win-store {
+  white-space: nowrap;
+}
+.win-store:disabled {
+  background: #f6f8ff !important;
+  color: #5b6c88 !important;
+}
+.win-store:disabled svg {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+.dl-row .win-store {
+  margin: 0;
+  font-size: 14px;
+  min-height: 37px;
+  border-radius: 9px;
+  padding: 7px 11px;
+}
+.win-support {
+  margin-top: 15px;
+  font-size: 14px;
+}
+.win-support .hash code {
+  width: min(260px, 80vw);
+}
+.win-guide {
+  padding: 0;
+  width: min(520px, 92vw);
+  max-height: 90vh;
+  max-height: 90dvh;
+  border: 0;
+  border-radius: 21px;
+  box-shadow: 0 20px 70px #12213d33;
+  color: #12213d;
+}
+.win-guide::backdrop {
+  background: #0d1b3a52;
+}
+.win-guide > div {
+  padding: 28px;
+}
+.win-guide h3,
+.win-guide h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.win-guide h3 {
+  justify-content: space-between;
+  font-size: 22px;
+  margin-bottom: 17px;
+}
+.win-guide h3 button {
+  width: 36px;
+  height: 36px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.win-guide h4 {
+  font-size: 17px;
+  margin: 0;
+}
+.win-guide h4 svg {
+  color: var(--blue);
+}
+.win-guide section {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  margin-top: 14px;
+  padding: 17px 19px;
+  overflow-wrap: anywhere;
+}
+.win-guide section p,
+.win-guide section a,
+.win-guide section span {
+  font-size: 14px;
+}
+.win-guide section p {
+  margin: 7px 0;
+  width: auto;
+}
+.win-guide section span,
+.win-guide .dl-tip {
+  color: var(--muted);
+}
+.win-guide .dl-tip {
+  font-size: 13px;
+  margin-bottom: 0;
+}
+@media (max-width: 1000px) {
+  .win-links .dl-primary,
+  .win-links .win-store {
+    padding: 0 14px;
+    font-size: 15px;
+  }
+  .dl-row .win-store {
+    padding: 7px 8px;
+  }
+}
+@media (max-width: 760px) {
+  .win-links {
+    margin-top: 32px;
+    gap: 10px;
+  }
+  .win-links .win-store,
+  .win-links .dl-primary {
+    width: 100%;
+    font-size: 16px;
+    min-height: 48px;
+  }
+  .win-support {
+    margin-top: 14px;
+    gap: 6px;
+    justify-content: space-between;
+  }
+  .win-support .hash code {
+    width: min(245px, 75vw);
+  }
+  .dl-row .win-store {
+    font-size: 13px;
+    min-height: 40px;
+  }
+  .win-guide > div {
+    padding: 19px;
+  }
+  .win-guide h3 {
+    font-size: 19px;
+  }
+}
+@media (max-width: 410px) {
+  .dl-row:has(.win-store) {
+    gap: 7px;
+  }
+  .dl-row .win-store {
+    padding: 7px 6px;
+    font-size: 12px;
+  }
+  .dl-row .win-store svg {
+    display: none;
+  }
+}
+@media (max-width: 345px) {
+  .dl-row:has(.win-store) .dl-actions {
+    gap: 4px;
+  }
+  .dl-row:has(.win-store) a svg {
+    display: none;
+  }
+}

@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import "./style.css";
 import "./downloads.css";
+import { StoreButton, WindowsInstall } from "./WindowsDownload";
 import { ApkNav, ApkPage, ScanApk, apkPage, wechat } from "./ApkDownload";
 const Admin = lazy(() => import("./Admin"));
 const ua = navigator.userAgent;
@@ -372,12 +373,12 @@ function Home({ rows }: { rows: Row[] }) {
     </>
   );
 }
-function Hash({ r }: { r: Row }) {
+function Hash({ r, label = "SHA-256" }: { r: Row; label?: string }) {
   const [open, set] = useState(false);
   return (
     <span className="hash">
-      <button onClick={() => set(!open)}>
-        SHA-256 <ChevronDown />
+      <button aria-expanded={open} onClick={() => set(!open)}>
+        {label} <ChevronDown />
       </button>
       {open && (
         <code
@@ -444,7 +445,7 @@ function DownloadIcon({ os }: { os: string }) {
 }
 const guide: Record<string, string> = {
   windows:
-    "更新前，请右键单击系统托盘中的小熊日程图标，选择「退出」，再运行 MSI 安装包。",
+    "已安装 MSI 版？请继续使用 MSI 更新。安装前，先从系统托盘退出小熊日程。",
   darwin:
     "退出小熊日程，打开 PKG 文件，按提示完成安装。请确认 Mac 的芯片类型与安装包一致。",
   linux:
@@ -484,7 +485,11 @@ function Downloads({ rows }: { rows: Row[] }) {
         </span>
         <div>
           <b>{names[target]}</b>
-          <small>{r ? spec(r) : descriptions[target]}</small>
+          <small>
+            {r && target === "windows"
+              ? arch(r) + " · v" + r.Version
+              : r ? spec(r) : descriptions[target]}
+          </small>
         </div>
         {r ? (
           <div className="dl-actions">
@@ -496,6 +501,7 @@ function Downloads({ rows }: { rows: Row[] }) {
               <Download />
               {fmt(r)}
             </a>
+            {r.Platform === "windows-amd64" && <StoreButton compact />}
           </div>
         ) : (
           <span className="dl-later">稍后提供</span>
@@ -559,30 +565,40 @@ function Downloads({ rows }: { rows: Row[] }) {
                 ? "稍后提供"
                 : "查看各平台安装包"}
         </p>
-        <div className="dl-links">
-          {first ? (
-            <>
-              <a className="dl-primary" href={downloadLink(first)}>
-                <Download />
-                下载 {names[os]} 版
+        {first?.Platform === "windows-amd64" ? (
+          <WindowsInstall
+            href={downloadLink(first)}
+            size={size(first)}
+            compatibility={first.Compatibility}
+          >
+            {first.Hash && <Hash r={first} label="MSI 校验值" />}
+          </WindowsInstall>
+        ) : (
+          <div className="dl-links">
+            {first ? (
+              <>
+                <a className="dl-primary" href={downloadLink(first)}>
+                  <Download />
+                  下载 {names[os]} 版
+                </a>
+                <button aria-expanded={help} onClick={() => toggle(!help)}>
+                  <CircleHelp />
+                  安装指南
+                </button>
+                {first.Hash && <Hash r={first} />}
+              </>
+            ) : (
+              <a
+                href="#platforms"
+                className="dl-primary"
+                onClick={() => setPhone(current.length ? false : mobile)}
+              >
+                {current.length ? "选择安装包" : "查看其他平台"}
+                <ArrowDown />
               </a>
-              <button aria-expanded={help} onClick={() => toggle(!help)}>
-                <CircleHelp />
-                安装指南
-              </button>
-              {first.Hash && <Hash r={first} />}
-            </>
-          ) : (
-            <a
-              href="#platforms"
-              className="dl-primary"
-              onClick={() => setPhone(current.length ? false : mobile)}
-            >
-              {current.length ? "选择安装包" : "查看其他平台"}
-              <ArrowDown />
-            </a>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </section>
       {help && first && (
         <div className="dl-help">
