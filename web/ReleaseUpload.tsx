@@ -10,6 +10,7 @@ type Props = {
 const chunkSize = 512 * 1024;
 const platforms: Record<string, string> = {
   "windows-amd64.msi": "windows-amd64",
+  "windows-amd64.msix": "windows-amd64-msix",
   "macos-arm64.pkg": "darwin-arm64",
   "macos-amd64.pkg": "darwin-amd64",
   "linux-amd64.deb": "linux-amd64",
@@ -17,7 +18,8 @@ const platforms: Record<string, string> = {
   "android.apk": "android",
 };
 const labels: Record<string, string> = {
-  "windows-amd64": "Windows x64",
+  "windows-amd64": "Windows x64 · MSI",
+  "windows-amd64-msix": "Windows x64 · MSIX",
   "darwin-amd64": "macOS Intel x64",
   "darwin-arm64": "macOS Apple 芯片 ARM64",
   "linux-amd64": "Linux x64",
@@ -117,7 +119,7 @@ export default function ReleaseUpload({
         throw Error("请填写标题、更新内容和完整功能清单");
       if (
         !packages.length ||
-        packages.length > 6 ||
+        packages.length > 7 ||
         new Set(files.map((f) => f.name)).size !== files.length
       )
         throw Error("请选择安装包，每个平台限一个，文件名不可重复");
@@ -245,13 +247,13 @@ export default function ReleaseUpload({
           type="file"
           multiple
           required
-          accept=".msi,.pkg,.deb,.apk,.json"
+          accept=".msi,.msix,.pkg,.deb,.apk,.json"
           onChange={(e) => select(Array.from(e.target.files ?? []))}
         />
       </label>
       <small>
-        桌面端请选择 MSI、PKG 或 DEB 和对应的平台签名 JSON（如
-        windows-amd64.json）。安卓请选择已签名 APK。可同时选择 clients.json
+        桌面端请选择 MSI、MSIX、PKG 或 DEB 和对应的平台签名 JSON（如
+        windows-amd64.json）。正式签名的 MSIX 需另选 windows-amd64-msix.json。安卓请选择已签名 APK。可同时选择 clients.json
         自动填写构建号。单包不超过 256 MiB。
       </small>
       {packages.map((f, i) => (

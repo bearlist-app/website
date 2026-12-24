@@ -130,11 +130,18 @@ func TestDownloadCenter(t *testing.T) {
 	}
 	a.set("", "catalog", rows)
 	r := httptest.NewRequest("GET", "/api/catalog?device=downloads", nil)
-	r.Header.Set("User-Agent", "Android")
+	r.Header.Set("User-Agent", "Windows")
 	result, _ := a.public(httptest.NewRecorder(), r)
 	got := result.([]Record)
 	if len(got) != 4 || got[0].ID != "c" || got[1].ID != "d" || strings.Contains(enc(got), "private") || strings.Contains(enc(got), "hidden") {
 		t.Fatal(got)
+	}
+	for _, ua := range []string{"Android", "HarmonyOS", "iPhone", "Macintosh Mobile", "Mobile"} {
+		r.Header.Set("User-Agent", ua)
+		result, _ = a.public(httptest.NewRecorder(), r)
+		if got := result.([]Record); len(got) != 1 || got[0].ID != "d" {
+			t.Fatalf("%s: %v", ua, got)
+		}
 	}
 	a.set("", "catalog", rows[:1])
 	result, _ = a.public(httptest.NewRecorder(), r)

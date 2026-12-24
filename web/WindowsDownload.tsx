@@ -1,5 +1,5 @@
-import React, { useRef } from "react";
-import { ArrowRight, ArrowUpRight, CircleHelp, Download, Info, X } from "lucide-react";
+import React, { useRef, useState } from "react";
+import { ArrowRight, ArrowUpRight, CircleHelp, Download, Info, Package, ShieldCheck, X } from "lucide-react";
 
 // Fill in the public Product ID only after the Store listing is available.
 // It is independent of the MSI catalog, update manifest and package identity.
@@ -21,88 +21,88 @@ function StoreIcon() {
   );
 }
 
-export function StoreButton({ compact = false }: { compact?: boolean }) {
-  return storeLink ? (
-    <a
-      className="win-store"
-      href={storeLink}
-      aria-label="前往 Microsoft Store 获取 MSIX"
-    >
-      <StoreIcon />
-      {compact ? "MSIX" : "Microsoft Store · MSIX"}
-    </a>
-  ) : (
-    <button
-      type="button"
-      className="win-store"
-      aria-label="MSIX 即将上架 Microsoft Store"
-      disabled
-    >
-      <StoreIcon />
-      MSIX · 即将上架
-    </button>
-  );
+type Installer = { href: string; hash: string; size: string; compatibility: string };
+type Options = { msi?: Installer; msix?: Installer };
+
+export function WindowsLinks({ msi, msix, compact = false }: Options & { compact?: boolean }) {
+  return <>
+    {(["MSI", "MSIX"] as const).map((kind) => {
+      const file = kind === "MSI" ? msi : msix;
+      const style = kind === "MSI" ? "dl-primary" : "win-direct";
+      return file ? (
+        <a key={kind} href={file.href} className={style}
+          aria-label={compact ? "下载 Windows x64 " + kind : undefined}>
+          <Download />{compact ? kind : "下载 " + kind + " 安装包"}
+        </a>
+      ) : (
+        <button key={kind} className="win-pending" disabled>
+          {kind} · 暂未提供
+        </button>
+      );
+    })}
+  </>;
 }
 
-export function WindowsInstall({
-  href,
-  size,
-  compatibility,
-  children,
-}: {
-  href: string;
-  size: string;
-  compatibility: string;
-  children: React.ReactNode;
-}) {
+export function WindowsInstall({ msi, msix }: Options) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [checksums, setChecksums] = useState(false);
+  function open(check: boolean) {
+    setChecksums(check);
+    dialog.current?.showModal();
+  }
   return (
     <>
       <div className="dl-links win-links">
-        <a className="dl-primary" href={href}>
-          <Download /> 下载 MSI 安装包
-        </a>
-        <StoreButton />
+        <WindowsLinks msi={msi} msix={msix} />
       </div>
       <div className="dl-links win-support">
-        <button aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
+        <button aria-haspopup="dialog" onClick={() => open(false)}>
           <CircleHelp /> 安装方式怎么选？
         </button>
-        {children}
+        <button aria-haspopup="dialog" onClick={() => open(true)}>
+          <ShieldCheck /> 文件校验
+        </button>
       </div>
-      <dialog
-        className="win-guide"
-        ref={dialog}
-        aria-labelledby="win-guide-title"
-        onClick={(e) => {
-          if (e.target === e.currentTarget) dialog.current?.close();
-        }}
-      >
+      <div className="win-store">
+        <StoreIcon /> Microsoft Store
+        {storeLink ? <a href={storeLink}>前往商店 <ArrowUpRight /></a> : <span>即将上架</span>}
+      </div>
+      <dialog className="win-guide" ref={dialog} aria-labelledby="win-guide-title"
+        onClick={(e) => { if (e.target === e.currentTarget) dialog.current?.close(); }}>
         <div>
           <h3 id="win-guide-title">
-            Windows 安装方式怎么选？
-            <button aria-label="关闭" onClick={() => dialog.current?.close()}>
-              <X />
-            </button>
+            {checksums ? "安装包校验值" : "Windows 安装方式怎么选？"}
+            <button aria-label="关闭" onClick={() => dialog.current?.close()}><X /></button>
           </h3>
-          <section>
-            <h4><Download /> 官网安装 · MSI</h4>
-            <p>已安装官网版，或电脑无法使用微软商店时，建议选择 MSI。后续可在小熊日程内检查更新。</p>
-            {compatibility && <p>{compatibility}</p>}
-            <a href={href}>下载 MSI · {size} <ArrowRight /></a>
-          </section>
-          <section>
-            <h4><StoreIcon /> Microsoft Store · MSIX</h4>
-            <p>首次安装可从微软商店获取，后续更新由商店管理。</p>
-            {storeLink ? (
-              <a href={storeLink}>前往 Microsoft Store <ArrowUpRight /></a>
-            ) : (
-              <span>即将上架</span>
-            )}
-          </section>
-          <div className="dl-tip">
-            <Info /> 已有用户建议沿用原安装方式，避免电脑上出现两个启动入口。
-          </div>
+          {(["MSI", "MSIX"] as const).map((kind) => {
+            const file = kind === "MSI" ? msi : msix;
+            return (
+              <section key={kind}>
+                <h4>{kind === "MSI" ? <Download /> : <Package />}
+                  {kind} {checksums ? "· SHA-256" : "安装包"}
+                </h4>
+                {checksums ? (
+                  file?.hash ? <code>{file.hash}</code> : <span>暂未提供</span>
+                ) : (
+                  <>
+                    <p>{kind === "MSI"
+                      ? "已安装 MSI 版，建议继续用 MSI 更新。安装前请从系统托盘退出小熊日程。"
+                      : "直接下载 .msix 文件，无需打开微软商店。若系统无法验证发行者签名，请取消安装。"}</p>
+                    {file?.compatibility && <p>{file.compatibility}</p>}
+                    {file ? <a href={file.href}>下载 {kind} · {file.size} <ArrowRight /></a> : <span>暂未提供</span>}
+                  </>
+                )}
+              </section>
+            );
+          })}
+          {!checksums && <>
+            <section>
+              <h4><StoreIcon /> Microsoft Store</h4>
+              <p>通过微软商店安装，由商店管理更新。</p>
+              {storeLink ? <a href={storeLink}>前往 Microsoft Store <ArrowUpRight /></a> : <span>即将上架</span>}
+            </section>
+            <div className="dl-tip"><Info /> 已安装小熊日程？建议沿用原安装方式，避免重复安装。</div>
+          </>}
         </div>
       </dialog>
     </>

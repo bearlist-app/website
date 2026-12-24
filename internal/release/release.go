@@ -14,6 +14,8 @@ import (
 	"strings"
 )
 
+const WindowsMSIX = "windows-amd64-msix"
+
 const MaxSize = 256 << 20
 
 type Manifest struct {
@@ -26,6 +28,9 @@ var platform = regexp.MustCompile("^(windows|linux|darwin)-(amd64|arm64)$")
 var digest = regexp.MustCompile("^[a-f0-9]{64}$")
 
 func (m Manifest) Filename() string {
+	if m.Platform == WindowsMSIX && version.MatchString(m.Version) {
+		return "BearList-" + m.Version + "-windows-amd64.msix"
+	}
 	if !platform.MatchString(m.Platform) || !version.MatchString(m.Version) {
 		return ""
 	}

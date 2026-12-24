@@ -6,7 +6,19 @@
 
 ## Windows 安装方式
 
-官网 MSI 继续使用已发布的 Windows 安装包和原有更新清单。Microsoft Store 上架前，MSIX 入口显示「即将上架」，不提供测试包下载。正式商品页可访问后，在 web/WindowsDownload.tsx 的 storeProductId 填写商店产品 ID，核对三个入口的目标一致后重新部署。请勿填写包名或下载链接。
+官网提供 MSI 和 MSIX 两种文件。Windows 旧客户端继续通过 `/updates/windows-amd64.json` 获取 MSI。MSIX 仅通过下载中心和历史版本页提供，不替换应用内更新。下载中心按 MSI 版本匹配 MSIX，缺包时显示「暂未提供」。商店入口独立显示「即将上架」，商品页可访问后再填写 `web/WindowsDownload.tsx` 的 `storeProductId`。手机只展示手机版本。
+
+### 发布 Windows 双安装包
+
+1. 在可信 Windows 构建机上准备正式签名的 `BearList-X.Y.Z-windows-amd64.msix`。包内版本为 `X.Y.Z.0`，架构为 x64。核对发行者及应用标识，不使用商店测试样包。
+2. 在已装 Windows SDK 且 SignTool 位于 PATH 的环境中执行以下命令。使用现有的 32 字节更新签名种子文件，密钥保留在私有签名环境，不能上传官网或提交到仓库。
+
+   ```powershell
+   go run ./cmd/msix-manifest -version $version -dir $packageDir -key $privateSeedPath
+   ```
+
+   命令先用 [SignTool](https://learn.microsoft.com/windows/win32/seccrypto/signtool) 校验 Windows 签名，再生成 `windows-amd64-msix.json`。官网验证该发布清单的签名、文件哈希和包结构，Windows 证书信任检查在发布机完成。
+3. 后台选择 MSI、MSIX 以及各自的 `windows-amd64.json` 和 `windows-amd64-msix.json`，可与其他同版文件一起提交草稿。也可以用发布 CLI 指定 `--target windows-amd64,windows-amd64-msix --draft`，确保 clients.json 包含两份文件最终哈希，发布说明分别提供两个目标。已有 MSI 时可单独补交同版本 MSIX。审核后统一发布。
 
 ## Android 扫码下载
 
@@ -62,7 +74,7 @@ go test -count=1 ./...
 - QA_CLI 指向此次编译的本机 CLI。QA_NOTES 指向 examples/2.2.0.yaml。QA_LINUX 可指向含同目录签名清单的 2.2.0 Linux amd64 DEB。
 - QA_BROWSER 指向 test.cjs，QA_OUT 是独立截图目录。安装 Playwright 并提供可解析的 NODE_PATH，QA_CHANNEL 默认 msedge。
 - QA_CDN_BROWSER 指向 test-cdn.cjs 的绝对路径，配合 QA_OUT 和 Playwright 验证桌面及手机后台的加速域名设置。
-- QA_WINDOWS_BROWSER 指向 test-windows-download.cjs 的绝对路径，配合 Playwright 验证 MSI 下载、校验值、安装指南和 MSIX 待上架状态。QA_OUT 指定截图目录，QA_WEBKIT 可切换为 WebKit。正式上架时同步调整禁用状态断言。
+- QA_WINDOWS_BROWSER 指向 test-windows-download.cjs 的绝对路径，配合 Playwright 验证 MSI 和 MSIX 下载、分包校验值、缺包、版本不匹配、商店待上架及移动端布局。QA_OUT 指定截图目录，QA_WEBKIT 可切换为 WebKit。正式上架时同步调整商店链接断言。
 - QA_APK_BROWSER 指向 test-apk.cjs 的绝对路径，配合 QA_OUT 和 Playwright 验证扫码下载。测试会解码浏览器实际绘制的二维码，用本机模拟对象存储验证 APK 下载，并检查微信引导、复制链接及安装包失效页面。可设置 QA_WEBKIT 指向 WebKit 可执行文件。
 - 在 website 运行 go test -count=1 -v -cover ./...。生产环境请另外验证实际 COS 权限与外部域名，不能以模拟测试代替上线验收。
 

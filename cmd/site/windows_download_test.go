@@ -16,7 +16,7 @@ func TestWindowsDownloadBrowser(t *testing.T) {
 	}
 	a, base, storage, row := cdnFixture(t)
 	var rows []Record
-	for _, platform := range []string{"windows-amd64", "darwin-arm64", "linux-amd64", "android"} {
+	for _, platform := range []string{"windows-amd64", "windows-amd64-msix", "darwin-arm64", "linux-amd64", "android"} {
 		r := row
 		r.Version, r.Build = "2.2.13", 20213
 		r.ID, r.Platform = random(), platform
@@ -32,6 +32,7 @@ func TestWindowsDownloadBrowser(t *testing.T) {
 	a.set("", "catalog", rows)
 	t.Setenv("TEST_URL", base)
 	t.Setenv("TEST_MSI", rows[0].ID)
+	t.Setenv("TEST_MSIX", rows[1].ID)
 	if out, err := exec.Command("node", script).CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	} else {

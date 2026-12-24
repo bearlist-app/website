@@ -21,7 +21,7 @@ const { TEST_URL, TEST_PASSWORD, QA_OUT, QA_CHANNEL } = process.env;
     await card.waitFor();
     assert.equal(await p.locator("section.review-card").count(), 2);
     assert.equal(await card.getByRole("tab").count(), 3);
-    await card.getByRole("tab", { name: "Windows x64" }).press("ArrowRight");
+    await card.getByRole("tab", { name: /Windows x64/ }).press("ArrowRight");
     assert.equal(
       await card.getByText("查看").getAttribute("href"),
       "/history?id=darwin-arm64-2.2.6",
@@ -78,6 +78,22 @@ const { TEST_URL, TEST_PASSWORD, QA_OUT, QA_CHANNEL } = process.env;
       await p.getByRole("button", { name: /确认发布|拒绝草稿/ }).count(),
       0,
     );
+    await click("上传新版本");
+    const input = p.locator("input[type=file]");
+    assert.match(await input.getAttribute("accept"), /\.msix/);
+    const pkg = (ext) => ({
+      name: "BearList-2.2.13-windows-amd64." + ext,
+      mimeType: "application/octet-stream", buffer: Buffer.from("test")
+    });
+    await input.setInputFiles([pkg("msix"), pkg("msi")]);
+    await p.locator(".package-name").filter({hasText:"Windows x64 · MSIX"}).waitFor();
+    assert.equal(await p.locator(".package-name").count(),2);
+    await p.getByLabel("构建号").fill("20213");
+    await p.locator("input[name=title]").fill("Windows 双安装包");
+    await p.locator("textarea[name=changes]").fill("新增 MSIX 下载");
+    await p.locator("textarea[name=features]").fill("任务管理");
+    await click("上传并保存草稿");
+    await p.getByText(/缺少 windows-amd64-msix.json/).waitFor();
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

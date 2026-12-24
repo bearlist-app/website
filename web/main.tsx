@@ -31,7 +31,7 @@ import {
 } from "lucide-react";
 import "./style.css";
 import "./downloads.css";
-import { StoreButton, WindowsInstall } from "./WindowsDownload";
+import { WindowsLinks, WindowsInstall } from "./WindowsDownload";
 import { ApkNav, ApkPage, ScanApk, apkPage, wechat } from "./ApkDownload";
 const Admin = lazy(() => import("./Admin"));
 const ua = navigator.userAgent;
@@ -355,7 +355,7 @@ function Home({ rows }: { rows: Row[] }) {
               )}
               {direct && (
                 <a href="/download">
-                  其他平台 <ArrowRight />
+                  {mobile ? "其他手机版本" : "其他平台"} <ArrowRight />
                 </a>
               )}
             </div>
@@ -464,7 +464,15 @@ function Downloads({ rows }: { rows: Row[] }) {
   const [phone, setPhone] = useState(mobile);
   const [help, toggle] = useState(false);
   const os = sys === "mobile" || sys === "unknown" ? "" : sys;
+  const windows = latest(rows, "windows");
+  const msi = windows.find((r) => r.Platform === "windows-amd64");
+  const msix = windows.find((r) => r.Platform === "windows-amd64-msix" && (!msi || r.Version === msi.Version));
+  const installer = (r?: Row) => r && ({
+    href: downloadLink(r), hash: r.Hash, size: size(r), compatibility: r.Compatibility,
+  });
+  const options = { msi: installer(msi), msix: installer(msix) };
   const packages = (target: string) =>
+    target === "windows" ? (msi ? [msi] : msix ? [msix] : []) :
     ["ios", "harmony"].includes(target) ? [] : latest(rows, target);
   const current = packages(os);
   const first = current.length === 1 ? current[0] : null;
@@ -494,14 +502,13 @@ function Downloads({ rows }: { rows: Row[] }) {
         {r ? (
           <div className="dl-actions">
             {target === "android" && !mobile && <ScanApk row={r} />}
-            <a
-              aria-label={"下载 " + names[target] + " " + spec(r)}
-              href={downloadLink(r)}
-            >
-              <Download />
-              {fmt(r)}
-            </a>
-            {r.Platform === "windows-amd64" && <StoreButton compact />}
+            {target === "windows" ? (
+              <WindowsLinks compact {...options} />
+            ) : (
+              <a aria-label={"下载 " + names[target] + " " + spec(r)} href={downloadLink(r)}>
+                <Download />{fmt(r)}
+              </a>
+            )}
           </div>
         ) : (
           <span className="dl-later">稍后提供</span>
@@ -558,21 +565,15 @@ function Downloads({ rows }: { rows: Row[] }) {
         </h2>
         <p>
           {first
-            ? "v" + first.Version + " · " + spec(first)
+            ? "v" + first.Version + " · " + (os === "windows" ? "Windows x64" : spec(first))
             : current.length
               ? "请选择适合的处理器架构"
               : os
                 ? "稍后提供"
                 : "查看各平台安装包"}
         </p>
-        {first?.Platform === "windows-amd64" ? (
-          <WindowsInstall
-            href={downloadLink(first)}
-            size={size(first)}
-            compatibility={first.Compatibility}
-          >
-            {first.Hash && <Hash r={first} label="MSI 校验值" />}
-          </WindowsInstall>
+        {os === "windows" && first ? (
+          <WindowsInstall {...options} />
         ) : (
           <div className="dl-links">
             {first ? (
@@ -585,7 +586,7 @@ function Downloads({ rows }: { rows: Row[] }) {
                   <CircleHelp />
                   安装指南
                 </button>
-                {first.Hash && <Hash r={first} />}
+                {first.Hash && <Hash r={first} label={mobile ? "文件校验" : "SHA-256"} />}
               </>
             ) : (
               <a
@@ -608,17 +609,15 @@ function Downloads({ rows }: { rows: Row[] }) {
         </div>
       )}
       <div className="dl-tabs" id="platforms">
-        <h2>全部平台</h2>
-        <button aria-pressed={phone} onClick={() => setPhone(true)}>
-          手机端
-        </button>
-        <button aria-pressed={!phone} onClick={() => setPhone(false)}>
-          电脑端
-        </button>
+        <h2>{mobile ? (os ? "其他手机版本" : "手机版本") : "全部平台"}</h2>
+        {!mobile && <>
+          <button aria-pressed={phone} onClick={() => setPhone(true)}>手机端</button>
+          <button aria-pressed={!phone} onClick={() => setPhone(false)}>电脑端</button>
+        </>}
       </div>
       <div className="dl-grid">
-        {group(["windows", "darwin", "linux"], false)}
-        {group(["android", "harmony", "ios"], true)}
+        {!mobile && group(["windows", "darwin", "linux"], false)}
+        {group(["android", "harmony", "ios"].filter((target) => !mobile || target !== os), true)}
       </div>
       <p className="dl-tip">
         <Info />
@@ -674,7 +673,7 @@ function Entry({
             {group.map((v) => (
               <div className="notes" key={v.ID}>
                 <b>
-                  {names[platform(v)]} {arch(v)} · {v.Title}
+                  {names[platform(v)]} {arch(v)} {platform(v) === "windows" && fmt(v)} · {v.Title}
                 </b>
                 {(full ? v.Features : v.Changes).map((x, i) => (
                   <div key={i}>
@@ -808,7 +807,7 @@ function Website() {
     [failed, fail] = useState(false);
   useEffect(() => {
     const query = new URLSearchParams({
-      device: route === "/download" ? "downloads" : sys,
+      device: route === "/download" ? "downloads" : sys === "harmony" ? "mobile" : sys,
     });
     if (apk !== null) query.set("apk", apk);
     fetch("/api/catalog?" + query)
@@ -816,7 +815,7 @@ function Website() {
         if (!r.ok) throw Error();
         return r.json();
       })
-      .then(set)
+      .then((items: Row[]) => set(mobile ? items.filter((r) => ["android", "ios"].includes(r.Platform)) : items))
       .catch(() => fail(true));
   }, []);
   return (
@@ -860,7 +859,7 @@ function Website() {
         <a href="https://github.com/bearlist-app/app/blob/main/PRIVACY.md">
           客户端隐私说明
         </a>
-        {apk === null && (
+        {!mobile && apk === null && (
           <small>
             小熊日程计划申请 SignPath Foundation 免费代码签名。Windows
             安装包的签名状态请以文件属性为准。

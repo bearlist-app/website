@@ -51,8 +51,9 @@ fs.mkdirSync(out, { recursive: true });
     await shot(pc, "download");
     assert.equal(await pc.locator('a[href="/deploy"]').count(), 0);
     assert.doesNotMatch(await pc.innerText("body"), /自建|部署指南|Docker/);
-    await pc.getByText("MSI 校验值").click();
+    await pc.getByText("文件校验").click();
     assert((await pc.locator("code").textContent()).length === 64);
+    await pc.keyboard.press("Escape");
     const dl = pc.waitForEvent("download");
     await pc.getByText("下载 MSI 安装包").click();
     assert.match((await dl).suggestedFilename(), /\.msi$/);
@@ -85,13 +86,7 @@ fs.mkdirSync(out, { recursive: true });
         await shot(p, os + name);
         if (name === "download") {
           const center = p.locator(".download-center");
-          assert.equal(
-            (await center
-              .locator(".dl-later")
-              .filter({ hasText: "稍后提供" })
-              .count()) >= 2,
-            true,
-          );
+          assert.doesNotMatch(await center.innerText(), /电脑端|Windows|Linux|macOS|MSI/);
           assert.equal(
             await center
               .locator(".dl-row")
@@ -106,11 +101,6 @@ fs.mkdirSync(out, { recursive: true });
             assert.match((await apk).suggestedFilename(), /\.apk$/);
           } else {
             await p.locator(".dl-hero").getByText("稍后提供").waitFor();
-          }
-          if (w < 760) {
-            await button(p, "电脑端").click();
-            await p.locator(".dl-row").filter({ hasText: "Windows" }).waitFor();
-            await button(p, "手机端").click();
           }
         } else {
           assert.doesNotMatch(
