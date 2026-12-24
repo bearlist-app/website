@@ -36,6 +36,19 @@ jobs:
       - name: Show receiver diagnostics on failure
         if: failure()
         run: sudo tail -n 80 /software/bearlist/logs/website/deploy.log || true
+      - name: Summarize rehearsal
+        if: always() && (inputs.verify_only || job.status != 'success')
+        shell: bash
+        env:
+          RESULT: ${{ job.status }}
+        run: |
+          case "$RESULT" in
+            success) status='✅ 演练通过' ;;
+            failure) status='❌ 演练失败' ;;
+            *) status='⚪ 演练已取消' ;;
+          esac
+          echo "## 官网 · $status" >> "$GITHUB_STEP_SUMMARY"
+          echo "提交 ${GITHUB_SHA:0:8} · 未执行生产部署，无 CVM 拉取数据。" >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
     if: ${{ !inputs.verify_only && github.repository == 'bearlist-app/website' && github.ref == 'refs/heads/main' }}
@@ -45,6 +58,7 @@ jobs:
     steps:
       # No checkout, third-party actions or build scripts in the SSH job.
       - name: Request CVM build for the tested main commit
+        id: release
         shell: bash
         env:
           HOST: ${{ secrets.CVM_HOST }}
@@ -55,6 +69,9 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
+          metrics="$RUNNER_TEMP/cvm-source"
+          mkdir "$metrics"
+          date +%s%3N > "$metrics/started"
           d=$(mktemp -d)
           trap 'rm -f "$d/key" "$d/hosts" "$d/result" "$d/errors"; rmdir "$d"' EXIT
           printf '%s\n' "${KEY:?Missing CVM_WEBSITE_SSH_KEY}" | tr -d '\r' > "$d/key"
@@ -69,12 +86,17 @@ jobs:
               seen=1
               op=${BASH_REMATCH[1]} n=${BASH_REMATCH[2]} route=${BASH_REMATCH[3]} protocol=${BASH_REMATCH[4]}
               result=${BASH_REMATCH[5]} elapsed=${BASH_REMATCH[6]} total=${BASH_REMATCH[7]}
+              # A final record replaces the pending row for the same attempt.
               if [[ $result == start ]]; then
+                result='未收到结果' elapsed='—' total='—'
                 echo "CVM GitHub $op · 第 $n/3 次 · 入口 $route · 协议 $protocol"
               else
                 if [[ $result == 0 ]]; then result=成功; else result="失败 (exit=$result)"; fi
                 echo "CVM GitHub $op · $result · 入口 $route · 重试 $((n-1)) 次 · 本次 $elapsed ms · 累计 $total ms"
+                elapsed="$elapsed ms" total="$total ms"
               fi
+              printf '| %s | %s | %s | %s | %s | %s | %s | %s |\n' \
+                "$n" "$op" "$route" "$protocol" "$result" "$((n-1))" "$elapsed" "$total" > "$metrics/$n"
             done
             if (( ! seen )); then echo '未收到 GitHub 选路记录，请检查连接和 CVM 接收脚本版本。'; fi
           }
@@ -93,3 +115,37 @@ jobs:
             exit 1
           fi
           echo "Website healthy on npm_default at $GITHUB_SHA"
+      - name: Summarize CVM deployment
+        if: always()
+        shell: bash
+        env:
+          RESULT: ${{ steps.release.outcome }}
+        run: |
+          set -euo pipefail
+          metrics="$RUNNER_TEMP/cvm-source"
+          action=生产部署
+          case "$RESULT" in
+            success) status="✅ ${action}成功" ;;
+            failure) status="❌ ${action}失败" ;;
+            cancelled) status="⚪ ${action}已取消" ;;
+            *) status="⚪ ${action}未执行" ;;
+          esac
+          {
+            echo "## 官网 · $status"
+            printf '\n目标提交 %s' "${GITHUB_SHA:0:8}"
+            if [[ -s $metrics/started ]]; then
+              printf ' · %s阶段耗时 %s ms' "$action" "$(( $(date +%s%3N) - $(<"$metrics/started") ))"
+            fi
+            printf '\n\n'
+            if [[ -s $metrics/1 ]]; then
+              echo '| 尝试 | 操作 | GitHub 入口 | 协议 | 拉取结果 | 重试次数 | 本次耗时 | 累计耗时 |'
+              echo '| ---: | --- | --- | --- | --- | ---: | ---: | ---: |'
+              for n in 1 2 3; do
+                if [[ -s $metrics/$n ]]; then cat "$metrics/$n"; fi
+              done
+              echo
+              echo '累计耗时含入口探测、Git 操作和重试等待。dns 表示由系统解析入口。'
+            else
+              echo '未收到 CVM 选路记录，入口、重试次数和拉取耗时未知。'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
