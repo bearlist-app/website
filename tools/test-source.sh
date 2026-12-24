@@ -80,14 +80,14 @@ reject() {
   : > "$tmp/order"
   if fail_pull=$2 bash "$tmp/receiver" <<< "$1"; then echo 'Expected failure'; exit 1; fi
 }
-reject "$second" yes
+reject "$second" yes > "$tmp/exhausted"
 [[ $(cat "$tmp/routes") == $'fast\nnext\ndns' ]]
 [[ $(cat "$tmp/order") == $'pull\npull\npull' && $(git -C "$site/src" rev-parse HEAD) == "$first" ]]
 touch "$tmp/recover"
 reject "$second" yes
 [[ $(cat "$tmp/routes") == $'dns\nfast\nnext' ]]
 rm "$tmp/recover"
-reject "$second" no
+reject "$second" no > "$tmp/success"
 [[ $(cat "$tmp/order") == "pull"$'\n'"build $second" ]]
 touch "$tmp/offline"
 reject "$first" no
@@ -95,3 +95,38 @@ reject "$first" no
 [[ $(cat "$tmp/order") == pull ]]
 [[ $(git -C "$site/src" config --get http.curloptResolve) == github.com:443:192.0.2.2 ]]
 echo 'PASS: automatic route selection, HTTP/1.1 retry, DNS fallback, failed pull blocks build, failed build blocks activation, stale SHA rejected'
+
+# Run the SSH step with the receiver output captured above. No real key or network.
+sed -n '/^          set -euo pipefail$/,$p' .github/workflows/deploy-website.yml | sed 's/^          //' > "$tmp/job"
+mkdir "$tmp/mock"
+cat > "$tmp/mock/ssh" <<'SH'
+#!/bin/bash
+set -eu
+read -r sha
+[[ $sha == "$GITHUB_SHA" ]]
+echo '::warning::fixture_credential'
+echo 'github-source-v1 pull 1 fixture_credential default 0 1 1'
+echo 'fixture_credential' >&2
+if [[ $scenario != legacy ]]; then cat "$fixture/$scenario"; fi
+echo "website-deployed $sha"
+if [[ $scenario == exhausted ]]; then exit 1; fi
+SH
+chmod +x "$tmp/mock/ssh"
+job() {
+  local rc=0
+  PATH="$tmp/mock:$PATH" scenario=$1 GITHUB_SHA=$second MODE=deploy \
+    KEY=test KNOWN=test PORT=22 HOST=example.invalid LOGIN=test bash "$tmp/job" > "$tmp/$1.log" 2>&1 || rc=$?
+  if grep -Fq fixture_credential "$tmp/$1.log"; then exit 1; fi
+  return "$rc"
+}
+job success
+grep -E 'CVM GitHub pull · 成功 · 入口 20\.200\.245\.247 · 重试 0 次 · 本次 [0-9]+ ms · 累计 [0-9]+ ms' "$tmp/success.log"
+grep -q 'healthy on npm_default' "$tmp/success.log"
+job legacy
+grep -q '未收到 GitHub' "$tmp/legacy.log"
+grep -q 'healthy on npm_default' "$tmp/legacy.log"
+if job exhausted; then exit 1; fi
+grep -F '入口 20.27.177.113 · 协议 HTTP/1.1' "$tmp/exhausted.log"
+grep -F '失败 (exit=124) · 入口 dns · 重试 2 次' "$tmp/exhausted.log"
+if grep -q 'healthy on npm_default' "$tmp/exhausted.log"; then exit 1; fi
+echo 'PASS: filtered Actions output, elapsed time, retries, legacy receiver and SSH failure'

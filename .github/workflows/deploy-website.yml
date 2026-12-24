@@ -60,13 +60,31 @@ jobs:
           printf '%s\n' "${KEY:?Missing CVM_WEBSITE_SSH_KEY}" | tr -d '\r' > "$d/key"
           printf '%s\n' "${KNOWN:?Missing CVM_KNOWN_HOSTS}" | tr -d '\r' > "$d/hosts"
           unset KEY KNOWN
+          # Never print raw SSH output or private Git diagnostics.
+          show_source() {
+            local line op n route protocol result elapsed total seen=0
+            local pattern='^github-source-v1 (clone|pull) ([123]) (dns|20\.27\.177\.113|20\.200\.245\.247|20\.205\.243\.166) (default|HTTP/1\.1) (start|[0-9]{1,3}) ([0-9]{1,9}) ([0-9]{1,9})$'
+            while IFS= read -r line; do
+              [[ $line =~ $pattern ]] || continue
+              seen=1
+              op=${BASH_REMATCH[1]} n=${BASH_REMATCH[2]} route=${BASH_REMATCH[3]} protocol=${BASH_REMATCH[4]}
+              result=${BASH_REMATCH[5]} elapsed=${BASH_REMATCH[6]} total=${BASH_REMATCH[7]}
+              if [[ $result == start ]]; then
+                echo "CVM GitHub $op · 第 $n/3 次 · 入口 $route · 协议 $protocol"
+              else
+                if [[ $result == 0 ]]; then result=成功; else result="失败 (exit=$result)"; fi
+                echo "CVM GitHub $op · $result · 入口 $route · 重试 $((n-1)) 次 · 本次 $elapsed ms · 累计 $total ms"
+              fi
+            done
+            if (( ! seen )); then echo '未收到 GitHub 选路记录，请检查连接和 CVM 接收脚本版本。'; fi
+          }
           echo "Requesting website build $GITHUB_SHA"
           if ! ssh -4 -T -i "$d/key" -p "${PORT:?Missing CVM_PORT}" \
               -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 \
               -o ServerAliveInterval=20 -o ServerAliveCountMax=6 \
               -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/hosts" \
               -o HostKeyAlgorithms=ssh-ed25519 "${LOGIN:?Missing CVM_USER}@${HOST:?Missing CVM_HOST}" \
-              website-deploy-v1 <<< "$GITHUB_SHA" > "$d/result" 2>"$d/errors"; then
+              website-deploy-v1 <<< "$GITHUB_SHA" 2>"$d/errors" | tee "$d/result" | show_source; then
             echo "::error::Deployment failed. Check Website SSH Test and the CVM website deployment log."
             exit 1
           fi
