@@ -10,6 +10,7 @@ import (
 	"github.com/avast/apkverifier"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"sort"
 	"strconv"
@@ -346,16 +347,22 @@ func device(r *http.Request) string {
 }
 func (a *App) public(w http.ResponseWriter, r *http.Request) (any, error) {
 	d := device(r)
-	q := r.URL.Query().Get("device")
+	query := r.URL.Query()
+	q := query.Get("device")
 	if d == "desktop" && (pub.Mobile(q) || q == "mobile") {
 		d = q
 	}
 	out := []Record{}
 	// Only the download center opts into a cross-device list. Keep history device-specific.
 	latest := q == "downloads"
+	// A scanned code identifies a published APK, even after a newer release.
+	pinned := latest && query.Has("apk")
 	seen := map[string]bool{}
 	for _, v := range a.catalog() {
 		if latest {
+			if pinned && (v.Platform != "android" || v.ID != query.Get("apk")) {
+				continue
+			}
 			if v.Reason != "" || seen[v.Platform] || v.Platform == "ios" || v.Key == "" {
 				continue
 			}
@@ -374,11 +381,16 @@ func (a *App) download(w http.ResponseWriter, r *http.Request) {
 	d := device(r)
 	for _, v := range a.catalog() {
 		if v.ID == r.PathValue("id") && v.Reason == "" && v.Key != "" {
+			w.Header().Set("Cache-Control", "private, no-store")
+			// Also handle old direct links shared in WeChat.
+			if v.Platform == "android" && strings.Contains(strings.ToLower(r.UserAgent()), "micromessenger") {
+				http.Redirect(w, r, "/download?apk="+url.QueryEscape(v.ID), http.StatusFound)
+				return
+			}
 			if d != "desktop" && d != v.Platform && r.URL.Query().Get("platform") != v.Platform {
 				http.Redirect(w, r, "/history", 302)
 				return
 			}
-			w.Header().Set("Cache-Control", "private, no-store")
 			if link := a.storageSettings().cdnURL(v); link != "" {
 				http.Redirect(w, r, link, http.StatusFound)
 				return

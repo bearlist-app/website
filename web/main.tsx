@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import "./style.css";
 import "./downloads.css";
+import { ApkNav, ApkPage, ScanApk, apkPage, wechat } from "./ApkDownload";
 const Admin = lazy(() => import("./Admin"));
 const ua = navigator.userAgent;
 const sys = /HarmonyOS|OpenHarmony/i.test(ua)
@@ -62,6 +63,10 @@ const names: Record<string, string> = {
   unknown: "",
 };
 const route = location.pathname;
+const apk =
+  route === "/download"
+    ? new URLSearchParams(location.search).get("apk")
+    : null;
 if (mobile) document.body.classList.add("mobile");
 const pages = ["功能介绍", "下载中心", "版本历史"];
 const paths = ["/", "/download", "/history"];
@@ -87,6 +92,16 @@ const arch = (r: Row) =>
   ({ amd64: "x64", arm64: "ARM64" })[r.Platform.split("-")[1]] || "";
 const fmt = (r: Row) => r.Name.split(".").pop()?.toUpperCase();
 const size = (r: Row) => (r.Size / 1048576).toFixed(1) + " MB";
+function downloadLink(r: Row) {
+  if (wechat && r.Platform === "android") return apkPage(r);
+  return (
+    r.Store ||
+    "/downloads/" +
+      encodeURIComponent(r.ID) +
+      "?platform=" +
+      encodeURIComponent(r.Platform)
+  );
+}
 const date = (t: number) =>
   new Date(t * 1000 + 8 * 3600000)
     .toISOString()
@@ -327,7 +342,7 @@ function Home({ rows }: { rows: Row[] }) {
               ) : (
                 <a
                   className="btn"
-                  href={direct ? r.Store || "/downloads/" + r.ID : "/download"}
+                  href={direct ? downloadLink(r) : "/download"}
                 >
                   {r ? <Icon os={sys} /> : <Download />}
                   {r
@@ -388,10 +403,7 @@ function FileLink({
   if (r.Reason) return <small>已撤回</small>;
   if (r.Store && old) return <small>该版本暂无分发链接</small>;
   return (
-    <a
-      className={primary ? "btn" : "filelink"}
-      href={r.Store || "/downloads/" + r.ID}
-    >
+    <a className={primary ? "btn" : "filelink"} href={downloadLink(r)}>
       <Download />
       {r.Store ? "前往 App Store" : primary ? "下载安装包" : "下载 " + fmt(r)}
     </a>
@@ -455,11 +467,6 @@ function Downloads({ rows }: { rows: Row[] }) {
     ["ios", "harmony"].includes(target) ? [] : latest(rows, target);
   const current = packages(os);
   const first = current.length === 1 ? current[0] : null;
-  const href = (r: Row) =>
-    "/downloads/" +
-    encodeURIComponent(r.ID) +
-    "?platform=" +
-    encodeURIComponent(r.Platform);
   function spec(r: Row) {
     const cpu =
       r.Platform === "darwin-arm64"
@@ -480,13 +487,16 @@ function Downloads({ rows }: { rows: Row[] }) {
           <small>{r ? spec(r) : descriptions[target]}</small>
         </div>
         {r ? (
-          <a
-            aria-label={"下载 " + names[target] + " " + spec(r)}
-            href={href(r)}
-          >
-            <Download />
-            {fmt(r)}
-          </a>
+          <div className="dl-actions">
+            {target === "android" && !mobile && <ScanApk row={r} />}
+            <a
+              aria-label={"下载 " + names[target] + " " + spec(r)}
+              href={downloadLink(r)}
+            >
+              <Download />
+              {fmt(r)}
+            </a>
+          </div>
         ) : (
           <span className="dl-later">稍后提供</span>
         )}
@@ -552,7 +562,7 @@ function Downloads({ rows }: { rows: Row[] }) {
         <div className="dl-links">
           {first ? (
             <>
-              <a className="dl-primary" href={href(first)}>
+              <a className="dl-primary" href={downloadLink(first)}>
                 <Download />
                 下载 {names[os]} 版
               </a>
@@ -596,7 +606,11 @@ function Downloads({ rows }: { rows: Row[] }) {
       </div>
       <p className="dl-tip">
         <Info />
-        {first ? guide[os] : "登录同一账号，即可在不同设备间同步清单。"}
+        {wechat && os === "android" && first
+          ? "微信内请点右上角「···」，选择「在浏览器打开」后下载。"
+          : first
+            ? guide[os]
+            : "登录同一账号，即可在不同设备间同步清单。"}
       </p>
     </main>
   );
@@ -777,7 +791,11 @@ function Website() {
   const [rows, set] = useState<Row[] | null>(null),
     [failed, fail] = useState(false);
   useEffect(() => {
-    fetch("/api/catalog?device=" + (route === "/download" ? "downloads" : sys))
+    const query = new URLSearchParams({
+      device: route === "/download" ? "downloads" : sys,
+    });
+    if (apk !== null) query.set("apk", apk);
+    fetch("/api/catalog?" + query)
       .then((r) => {
         if (!r.ok) throw Error();
         return r.json();
@@ -787,29 +805,51 @@ function Website() {
   }, []);
   return (
     <>
-      <Header />
+      {apk === null ? (
+        <Header />
+      ) : (
+        <header>
+          <div className="wrap apk-header">
+            <Brand />
+            <ApkNav
+              guide={!!rows?.length && sys !== "ios" && sys !== "harmony"}
+            />
+          </div>
+        </header>
+      )}
       {failed ? (
         <div className="empty">
-          <a href={route}>加载失败，点击重试</a>
+          <a href={route + location.search}>加载失败，点击重试</a>
         </div>
-      ) : !rows ? null : route == "/download" ? (
+      ) : !rows ? null : apk !== null ? (
+        <ApkPage
+          row={rows.find(
+            (r) => r.Platform === "android" && r.ID === apk && !r.Reason,
+          )}
+          os={sys}
+        />
+      ) : route == "/download" ? (
         <Downloads rows={rows} />
       ) : route == "/history" ? (
         <History rows={rows} />
       ) : (
         <Home rows={rows} />
       )}
-      <footer className="release-policy wrap">
+      <footer
+        className={"release-policy wrap" + (apk !== null ? " apk-footer" : "")}
+      >
         <a href="https://github.com/bearlist-app/app/blob/main/CODE_SIGNING.md">
           Code signing policy
         </a>
         <a href="https://github.com/bearlist-app/app/blob/main/PRIVACY.md">
           客户端隐私说明
         </a>
-        <small>
-          小熊日程计划申请 SignPath Foundation 免费代码签名。Windows
-          安装包的签名状态请以文件属性为准。
-        </small>
+        {apk === null && (
+          <small>
+            小熊日程计划申请 SignPath Foundation 免费代码签名。Windows
+            安装包的签名状态请以文件属性为准。
+          </small>
+        )}
       </footer>
     </>
   );
