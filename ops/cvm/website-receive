@@ -42,7 +42,8 @@ github_routes() {
   } | LC_ALL=C sort -n | awk '!seen[$2]++ {print $3}'
 }
 sync_source() {
-  local attempt protocol route
+  local attempt protocol route rc started before after
+  started=$(date +%s%3N)
   local -a routes options destination
   routes=()
   for attempt in 1 2 3; do
@@ -68,11 +69,21 @@ sync_source() {
     destination=()
     if [[ $1 == clone ]]; then destination=("$stage/$attempt"); fi
     echo "Website: git $1 $attempt/3 ($protocol, route=$route) for $target" >&2
+    # Only fixed fields cross the SSH boundary. Keep Git diagnostics in deploy.log.
+    printf 'github-source-v1 %s %s %s %s start 0 0\n' "$1" "$attempt" "$route" "$protocol"
+    before=$(date +%s%3N)
     if timeout -k 10s 120s git "${options[@]}" "$@" "${destination[@]}"; then
+      rc=0
+    else
+      rc=$?
+      echo "Website: git $1 failed (exit=$rc, route=$route)" >&2
+    fi
+    after=$(date +%s%3N)
+    printf 'github-source-v1 %s %s %s %s %s %s %s\n' "$1" "$attempt" "$route" "$protocol" \
+      "$rc" "$((after - before))" "$((after - started))"
+    if (( rc == 0 )); then
       if [[ $1 == clone ]]; then checkout=$stage/$attempt; fi
       return 0
-    else
-      echo "Website: git $1 failed (exit=$?, route=$route)" >&2
     fi
     if (( attempt < 3 )); then sleep "$((attempt * 3))"; fi
   done
