@@ -1,0 +1,28 @@
+.metrics-choice {
+  flex-basis: 100%;
+  color: var(--muted);
+  line-height: 1.65;
+}
+.metrics-choice > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding-top: 8px;
+}
+.metrics-choice span {
+  flex: 1 1 390px;
+}
+.metrics-choice button {
+  min-height: 34px;
+  font-size: inherit;
+  color: #3152ca;
+}
+.metrics-choice > div button {
+  padding: 6px 10px;
+  border: 1px solid #c6d4f4;
+  border-radius: 8px;
+}
+.metrics-choice small {
+  font-size: inherit;
+}

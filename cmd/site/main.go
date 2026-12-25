@@ -43,6 +43,7 @@ func decode(r *http.Request, v any) error {
 }
 
 type App struct {
+	stats                    *analytics
 	db                       *sql.DB
 	dir, base, password      string
 	sessionMu, write, backup sync.Mutex
@@ -202,6 +203,9 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) (any, error) {
 		http.SetCookie(w, &http.Cookie{Name: "bear_admin", Path: "/api/admin", MaxAge: -1, HttpOnly: true})
 		return true, nil
 	}
+	if act == "analytics" {
+		return a.analyticsReport(r)
+	}
 	if act == "state" {
 		return a.state(), nil
 	}
@@ -280,6 +284,7 @@ func (a *App) routes() http.Handler {
 			fmt.Fprint(w, "ok")
 		}
 	})
+	m.HandleFunc("POST /api/metrics-choice", api(a.consent))
 	m.HandleFunc("POST /api/admin/{action}", api(a.admin))
 	m.HandleFunc("POST /api/releases/{action}", api(a.release))
 	m.HandleFunc("GET /api/catalog", api(a.public))
@@ -287,9 +292,20 @@ func (a *App) routes() http.Handler {
 	m.HandleFunc("GET /updates/{name}", a.update)
 	sub, e := fs.Sub(assets, "dist")
 	must(e)
-	for _, p := range []string{"/download", "/history", "/admin"} {
+	for _, p := range []string{"/{$}", "/download", "/history", "/admin"} {
 		m.HandleFunc("GET "+p, func(w http.ResponseWriter, r *http.Request) {
-			b, _ := fs.ReadFile(sub, "index.html")
+			b, err := fs.ReadFile(sub, "index.html")
+			if err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			if p != "/admin" {
+				page := strings.TrimPrefix(r.URL.Path, "/")
+				if page == "" {
+					page = "home"
+				}
+				a.view(r, page)
+			}
 			w.Header().Set("Content-Type", "text/html;charset=utf-8")
 			w.Write(b)
 		})
@@ -343,6 +359,14 @@ func main() {
 	}
 	a := open(d, strings.TrimRight(os.Getenv("SITE_URL"), "/"), os.Getenv("SITE_ADMIN_PASSWORD"))
 	defer a.db.Close()
+	stats, err := newAnalytics(d)
+	if err != nil {
+		log.Print("官网统计不可用，下载与发布服务继续运行")
+	} else {
+		a.stats = stats
+		defer stats.db.Close()
+		go stats.run()
+	}
 	go a.scheduler()
 	addr := os.Getenv("SITE_LISTEN")
 	if addr == "" {

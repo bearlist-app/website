@@ -30,6 +30,7 @@ import {
   History as HistoryIcon,
 } from "lucide-react";
 import "./style.css";
+import MetricsChoice from "./MetricsChoice";
 import "./downloads.css";
 import { WindowsLinks, WindowsInstall } from "./WindowsDownload";
 import { ApkNav, ApkPage, ScanApk, apkPage, wechat } from "./ApkDownload";
@@ -867,6 +868,7 @@ function Website() {
             安装包的签名状态请以文件属性为准。
           </small>
         )}
+        <MetricsChoice page={apk!==null?"apk":route==="/download"?"download":route==="/history"?"history":"home"} />
       </footer>
     </>
   );
