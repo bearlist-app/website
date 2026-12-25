@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   Package,
+  ChartColumnIncreasing,
   CloudUpload,
   Database,
   KeyRound,
@@ -14,10 +15,18 @@ import {
   ExternalLink,
   CheckCircle,
 } from "lucide-react";
+import Analytics from "./Analytics";
 import VersionReview, { type Job } from "./VersionReview";
 import ReleaseUpload from "./ReleaseUpload";
 import type { Row } from "./main";
-const sections = ["版本管理", "对象存储", "数据备份", "发布令牌", "操作日志"];
+const sections = [
+  "版本管理",
+  "对象存储",
+  "数据备份",
+  "发布令牌",
+  "操作日志",
+  "数据统计",
+];
 const platforms = [
   "windows-amd64",
   "windows-amd64-msix",
@@ -28,7 +37,14 @@ const platforms = [
   "android",
   "ios",
 ];
-const icons = [Package, CloudUpload, Database, KeyRound, ClipboardList];
+const icons = [
+  Package,
+  CloudUpload,
+  Database,
+  KeyRound,
+  ClipboardList,
+  ChartColumnIncreasing,
+];
 const time = (t: number) =>
   new Date(t * 1000 + 28800000).toISOString().slice(0, 16).replace("T", " ");
 const arr = (s: string) =>
@@ -221,7 +237,7 @@ export default function Admin() {
   const history = s.History || [],
     records = s.Backups || [];
   return (
-    <div className="admin">
+    <div className={page === 5 ? "admin analytics-open" : "admin"}>
       <aside>
         <a className="brand" href="/">
           <img src="/logo.png" />
@@ -229,7 +245,8 @@ export default function Admin() {
             小熊日程<small>官网后台</small>
           </div>
         </a>
-        {sections.map((t, i) => {
+        {[0, 5, 1, 2, 3, 4].map((i) => {
+          const t = sections[i];
           const I = icons[i];
           return (
             <button
@@ -258,38 +275,45 @@ export default function Admin() {
         </button>
       </aside>
       <main>
-        <div className="split">
-          <h1>{sections[page]}</h1>
-          {page === 1 ? (
-            <em>
-              {checked
-                ? "COS 测试通过"
-                : !s.Enabled ||
-                    cosId ||
-                    cosKey ||
-                    JSON.stringify(s.Storage) !== JSON.stringify(storage)
-                  ? "待验证"
-                  : "已启用"}
-            </em>
-          ) : page === 2 ? (
-            <button
-              disabled={!s.Enabled || busy}
-              className="btn"
-              onClick={() => run("backup", {}, "备份已完成并验证")}
-            >
-              <CloudUpload />
-              立即备份
-            </button>
-          ) : (
-            <button
-              disabled={busy || transferring}
-              aria-label="刷新"
-              onClick={() => run()}
-            >
-              <RefreshCw />
-            </button>
-          )}
-        </div>
+        {page === 5 ? (
+          <Analytics
+            request={request}
+            history={(s.History || []).map((r) => r.Version)}
+          />
+        ) : (
+          <div className="split">
+            <h1>{sections[page]}</h1>
+            {page === 1 ? (
+              <em>
+                {checked
+                  ? "COS 测试通过"
+                  : !s.Enabled ||
+                      cosId ||
+                      cosKey ||
+                      JSON.stringify(s.Storage) !== JSON.stringify(storage)
+                    ? "待验证"
+                    : "已启用"}
+              </em>
+            ) : page === 2 ? (
+              <button
+                disabled={!s.Enabled || busy}
+                className="btn"
+                onClick={() => run("backup", {}, "备份已完成并验证")}
+              >
+                <CloudUpload />
+                立即备份
+              </button>
+            ) : (
+              <button
+                disabled={busy || transferring}
+                aria-label="刷新"
+                onClick={() => run()}
+              >
+                <RefreshCw />
+              </button>
+            )}
+          </div>
+        )}
         {busy && <p role="status">正在处理，请稍候…</p>}
         {note && (
           <p className="notice" role="alert">
@@ -573,22 +597,25 @@ export default function Admin() {
                   }
                 />
                 <small id="cdn-hint">
-                  用于官网下载和桌面端自动更新。请配置 HTTPS 和 CDN 回源，保留完整文件路径。留空恢复原下载方式。
+                  用于官网下载和桌面端自动更新。请配置 HTTPS 和 CDN
+                  回源，保留完整文件路径。留空恢复原下载方式。
                 </small>
                 {domain && (
                   <small>
-                    CDN 直链不含 COS 签名。请限制回源目录，禁止访问备份。撤回版本时需同步清理 CDN 缓存并禁用对应路径。
+                    CDN 直链不含 COS
+                    签名。请限制回源目录，禁止访问备份。撤回版本时需同步清理 CDN
+                    缓存并禁用对应路径。
                   </small>
                 )}
-                {checked && domain && (
-                  preview ? (
+                {checked &&
+                  domain &&
+                  (preview ? (
                     <a href={preview} target="_blank" rel="noreferrer">
                       试下载已发布的安装包 <ExternalLink aria-hidden="true" />
                     </a>
                   ) : (
                     <small>当前存储目录没有已发布的安装包可供试下载。</small>
-                  )
-                )}
+                  ))}
               </div>
               <div className="actions">
                 <button

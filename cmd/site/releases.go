@@ -408,7 +408,7 @@ func (a *App) download(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if link := a.storageSettings().cdnURL(v); link != "" {
-				http.Redirect(w, r, link, http.StatusFound)
+				a.downloadRedirect(w, r, v, link)
 				return
 			}
 			u, e := a.access(v.Storage).sign("GET", v.Key)
@@ -416,7 +416,7 @@ func (a *App) download(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "存储不可用", 503)
 				return
 			}
-			http.Redirect(w, r, u, 302)
+			a.downloadRedirect(w, r, v, u)
 			return
 		}
 	}
