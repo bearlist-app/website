@@ -138,8 +138,9 @@ export default function Admin() {
     storage.Mode === "managed"
       ? { ...storage, SecretId: cosId.trim(), SecretKey: cosKey.trim() }
       : storage;
-  async function request(action: string, data: unknown = {}) {
+  async function request(action: string, data: unknown = {}, signal?: AbortSignal) {
     const r = await fetch("/api/admin/" + action, {
+      signal,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),

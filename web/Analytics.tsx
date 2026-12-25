@@ -37,6 +37,9 @@ const day = 86400000,
   pct = (n: number, t: number) => (t ? ((100 * n) / t).toFixed(1) + "%" : "—");
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const dateAt = (i: number) => iso(Date.now() + 28800000 + i * day);
+const privacySignal =
+  navigator.doNotTrack === "1" ||
+  (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl;
 const blue = "#176bfa",
   purple = "#8454fc",
   green = "#0abfa8",
@@ -385,34 +388,75 @@ export default function Analytics({
   request,
   history,
 }: {
-  request: (action: string, data: unknown) => Promise<Report | null>;
+  request: (action: string, data: unknown, signal?: AbortSignal) => Promise<Report | null>;
   history: string[];
 }) {
   const [down, tab] = useState(false),
-    [range, period] = useState([dateAt(-29), dateAt(0)]),
+    [preset, setPreset] = useState(30),
+    [range, period] = useState(() => [dateAt(-29), dateAt(0)]),
     [v, version] = useState(""),
     [p, filter] = useState(-1),
-    [data, set] = useState<Report | null>(null),
-    [error, fail] = useState(""),
+    [snapshot, setSnapshot] = useState<{
+      key: string;
+      data: Report;
+      updated: string;
+    }>(),
+    [failure, fail] = useState<{ key: string; message: string }>(),
     [refresh, reload] = useState(0);
   const picker = useRef<HTMLDialogElement>(null),
     help = useRef<HTMLDialogElement>(null);
   const [from, to] = range;
+  // A new range renders before effects run. Never index old file counts by new dates.
+  const key = from + "/" + to;
+  const data = snapshot?.key === key ? snapshot.data : null;
+  const updated = snapshot?.key === key ? snapshot.updated : "";
+  const error = failure?.key === key ? failure.message : "";
   useEffect(() => {
     let live = true;
-    set(null);
-    fail("");
-    request("analytics", { From: from, To: to })
-      .then((d) => {
-        if (live && d) set(d);
-      })
-      .catch((e) => {
-        if (live) fail(e.message || "加载失败");
-      });
+    let pending: AbortController | undefined;
+    let timer: number | undefined;
+    async function load() {
+      window.clearTimeout(timer);
+      if (document.hidden || pending || !live) return;
+      if (preset && to !== dateAt(0)) {
+        period([dateAt(1 - preset), dateAt(0)]);
+        return;
+      }
+      const controller = new AbortController();
+      pending = controller;
+      const timeout = window.setTimeout(() => controller.abort(), 15000);
+      try {
+        const report = await request("analytics", { From: from, To: to }, controller.signal);
+        if (live && report) {
+          setSnapshot({
+            key,
+            data: report,
+            updated: new Date(Date.now() + 28800000).toISOString().slice(11, 19),
+          });
+          fail(undefined);
+        }
+      } catch (e) {
+        if (live) fail({
+          key,
+          message: controller.signal.aborted ? "请求超时" : (e as Error).message || "加载失败",
+        });
+      } finally {
+        window.clearTimeout(timeout);
+        pending = undefined;
+        if (live && !document.hidden) timer = window.setTimeout(load, 5000);
+      }
+    }
+    void load();
+    document.addEventListener("visibilitychange", load);
+    window.addEventListener("pageshow", load);
     return () => {
       live = false;
+      window.clearTimeout(timer);
+      pending?.abort();
+      document.removeEventListener("visibilitychange", load);
+      window.removeEventListener("pageshow", load);
     };
-  }, [from, to, refresh]);
+  }, [from, to, preset, refresh, down]);
   const days = Array.from(
     { length: Math.round((Date.parse(to) - Date.parse(from)) / day) + 1 },
     (_, i) => iso(Date.parse(from) + day * i),
@@ -551,8 +595,11 @@ export default function Analytics({
           {[1, 7, 30].map((n) => (
             <button
               key={n}
-              aria-pressed={to === dateAt(0) && days.length === n}
-              onClick={() => period([dateAt(1 - n), dateAt(0)])}
+              aria-pressed={preset === n}
+              onClick={() => {
+                setPreset(n);
+                period([dateAt(1 - n), dateAt(0)]);
+              }}
             >
               {n === 1 ? "今天" : "近" + n + "天"}
             </button>
@@ -586,10 +633,14 @@ export default function Analytics({
           </select>
         )}
       </div>
-      {error ? (
-        <p role="alert">{error}</p>
-      ) : !data ? (
-        <p role="status">正在加载统计…</p>
+      {updated && (
+        <div className="a-hint">上次更新 {updated}（北京时间） · 每 5 秒自动刷新</div>
+      )}
+      {error && (
+        <p role="alert">统计刷新失败，{error}。{data && "已保留上次结果。"}将自动重试。</p>
+      )}
+      {!data ? (
+        !error && <p role="status">正在加载统计…</p>
       ) : (
         <>
           {data.Lost > 0 && (
@@ -650,6 +701,9 @@ export default function Analytics({
               ? "按安装包有效跳转计次，不含自动更新和商店下载。"
               : "访客指标仅统计已同意的浏览器，浏览量包含匿名访问。"}
             {(down ? !downloads : !pv) && " 所选范围暂无记录。"}
+            {privacySignal && (
+              <div>当前浏览器已开启隐私保护（DNT 或 GPC），本机此浏览器的访问和下载不计入统计。</div>
+            )}
           </div>
           <div className="a-grid">
             <section>
@@ -797,6 +851,7 @@ export default function Analytics({
               e.currentTarget.reportValidity();
               return;
             }
+            setPreset(0);
             period([start, end]);
             picker.current?.close();
           }}
@@ -874,7 +929,7 @@ export default function Analytics({
             </p>
             <p>
               活跃为当前最近 5
-              分钟访问页面的访客，点击刷新更新。回访指所选日期之前有访问记录。下载转化率为访问下载中心或扫码页后发起下载的访客占这两个页面去重访客的比例，均限所选时段。
+              分钟访问页面的访客。统计页可见时每 5 秒自动刷新。回访指所选日期之前有访问记录。下载转化率为访问下载中心或扫码页后发起下载的访客占这两个页面去重访客的比例，均限所选时段。
             </p>
           </>
         )}
